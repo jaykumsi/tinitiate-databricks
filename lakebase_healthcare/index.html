@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Healthcare Data Platform · Medallion Architecture on Databricks Lakebase</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --ink: #1d1d1f; --muted: #5f6368; --line: #e3e1dc;
+    --accent: #e8590c; --accent-soft: #fff1e8;
+    --bronze: #a8662b; --silver: #6b7280; --gold: #b8860b; --pg: #336791; --src: #4b5563;
+    --code-bg: #f3f2ef;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --surface: #1c1c1f; --ink: #ececec; --muted: #a1a1aa; --line: #2e2e33;
+      --accent: #ff8a3d; --accent-soft: #2a1d14;
+      --bronze: #d08a4a; --silver: #a1a1aa; --gold: #e0b43a; --pg: #6aa1d8; --src: #9ca3af;
+      --code-bg: #242428;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace; font-size: .88em; }
+  code { background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+
+  header { border-bottom: 1px solid var(--line); background: var(--surface); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  .hero { padding: 48px 0 36px; }
+  .eyebrow { color: var(--accent); font-weight: 600; font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
+  h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.15; margin: 8px 0 12px; letter-spacing: -.02em; }
+  .lede { color: var(--muted); font-size: 1.1rem; max-width: 760px; margin: 0; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 14px 0; border-top: 1px solid var(--line); font-size: .92rem; }
+  nav.toc a { color: var(--muted); }
+  nav.toc a:hover { color: var(--accent); }
+
+  section { padding: 44px 0 8px; }
+  h2 { font-size: 1.5rem; margin: 0 0 6px; letter-spacing: -.01em; }
+  h3 { font-size: 1.08rem; margin: 26px 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .grid { display: grid; gap: 16px; }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+
+  .layer { border-top: 4px solid var(--c); }
+  .layer h3 { margin-top: 0; color: var(--c); }
+  .layer p { margin: 0 0 8px; }
+  .layer .file { font-size: .85rem; color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; font-size: .94rem; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; }
+  .table-card { padding: 4px 8px; overflow-x: auto; }
+
+  .diagram svg { width: 100%; height: auto; display: block; }
+  .diagram text { font-family: inherit; fill: var(--ink); }
+  .diagram .muted { fill: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; font-size: .88rem; color: var(--muted); margin-top: 10px; }
+  .legend span::before { content: ""; display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--c); margin-right: 6px; vertical-align: middle; }
+  .legend .dash::before { border-top-style: dashed; }
+
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 0 0 18px 46px; }
+  ol.steps > li::before {
+    content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: .9rem;
+  }
+  ol.steps strong { display: block; }
+
+  .pill { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  ul.files { list-style: none; padding: 0; margin: 0; }
+  ul.files li { padding: 7px 0; border-bottom: 1px solid var(--line); display: flex; gap: 12px; flex-wrap: wrap; }
+  ul.files li:last-child { border-bottom: 0; }
+  ul.files a { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: .88rem; min-width: 290px; }
+  ul.files span { color: var(--muted); font-size: .92rem; }
+
+  /* ---- data journey ---- */
+  .keeps td:first-child { white-space: nowrap; font-weight: 600; }
+  .journey { position: relative; margin-top: 8px; }
+  .jstep { position: relative; padding: 0 0 28px 62px; }
+  .jstep::before {               /* vertical rail */
+    content: ""; position: absolute; left: 21px; top: 44px; bottom: 0; width: 2px; background: var(--line);
+  }
+  .jstep:last-child::before { display: none; }
+  .jnum {
+    position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; color: #fff; background: var(--c);
+  }
+  .jstep h3 { margin: 8px 0 4px; color: var(--c); }
+  .jstep > p { margin: 0 0 12px; max-width: 820px; }
+  .how { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .how span { font-size: .8rem; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px; color: var(--muted); }
+  .how b { color: var(--ink); font-weight: 600; }
+  .mini-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; }
+  .mini-cap { font-size: .8rem; font-weight: 600; color: var(--muted); padding: 8px 12px 0; text-transform: uppercase; letter-spacing: .04em; }
+  table.mini { font-family: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace; font-size: .8rem; }
+  table.mini th { font-size: .72rem; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+  table.mini td { white-space: nowrap; padding: 6px 12px; }
+  table.mini tr.old td { color: var(--muted); }
+  table.mini td.chg { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  table.mini td.meta, table.mini th.meta { background: color-mix(in srgb, var(--c) 8%, transparent); }
+  .note { font-size: .9rem; color: var(--muted); margin: 6px 0 0; max-width: 820px; }
+  .two { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 4px 0 0; font-size: .94rem; }
+  .callout code { background: var(--surface); }
+
+  footer { color: var(--muted); font-size: .88rem; padding: 40px 0 48px; margin-top: 36px; border-top: 1px solid var(--line); }
+
+  /* ---- icons ---- */
+  .ic { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.14em; }
+  .ic.solid { stroke: none; }
+  h2 { display: flex; align-items: center; gap: 12px; }
+  .h2ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+  .h2ic .ic { width: 20px; height: 20px; }
+
+  /* ---- hero header ---- */
+  header.hero-hdr {
+    position: relative; overflow: hidden; color: #f4f5f7; border-bottom: 0;
+    background:
+      radial-gradient(900px 420px at 88% -10%, rgba(255,54,33,.38), transparent 60%),
+      radial-gradient(700px 360px at -5% 110%, rgba(240,230,0,.16), transparent 60%),
+      linear-gradient(160deg, #0b1020 0%, #121a2e 55%, #1a1020 100%);
+  }
+  header.hero-hdr::before {        /* faint grid */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: 36px 36px;
+    -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
+  }
+  header.hero-hdr .wrap { position: relative; }
+  .brandbar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 18px; padding: 26px 0 0; }
+  .logo-card { background: #fff; border-radius: 12px; padding: 4px 10px; display: inline-flex; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .logo-card img { display: block; width: 190px; height: 48px; object-fit: cover; }
+  .brandbar .x { color: rgba(255,255,255,.4); font-size: 1.3rem; font-weight: 300; }
+  .dbx { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.25rem; letter-spacing: -.01em; color: #fff; }
+  .dbx .ic { width: 34px; height: 36px; }
+  .brandbar .tag { margin-left: auto; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    padding: 5px 12px; border-radius: 999px; color: #0b1020; background: #f0e600; }
+  header.hero-hdr .hero { padding: 44px 0 40px; }
+  header.hero-hdr .eyebrow { color: #ff8a70; display: inline-flex; align-items: center; gap: 8px; }
+  header.hero-hdr h1 { font-size: clamp(2.1rem, 5vw, 3.3rem); max-width: 900px; color: #fff; margin: 10px 0 16px; }
+  header.hero-hdr h1 .grad { background: linear-gradient(90deg, #ff6a4d, #ffb347 55%, #f0e600); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header.hero-hdr .lede { color: #c3c8d4; }
+  header.hero-hdr .lede strong { color: #fff; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 28px; }
+  .flow .node { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; font-weight: 600; font-size: .92rem;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color: #fff; }
+  .flow .node .ic { width: 18px; height: 18px; color: var(--n); }
+  .flow .arrow { color: rgba(255,255,255,.35); width: 18px; height: 18px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .badges span { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: #c3c8d4; padding: 4px 10px; border-radius: 999px; border: 1px dashed rgba(255,255,255,.2); }
+  .badges .ic { color: #ffb347; }
+
+  /* ---- sticky nav ---- */
+  nav.toc { position: sticky; top: 0; z-index: 10; display: block; border-top: 0; border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); padding: 0; }
+  nav.toc .wrap { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 10px 24px; }
+  nav.toc a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; font-size: .86rem; }
+  nav.toc a:hover { background: var(--accent-soft); text-decoration: none; }
+  footer .wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+  footer img { height: 30px; width: 96px; object-fit: cover; background: #fff; border-radius: 6px; padding: 0 4px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-databricks" viewBox="0 0 40 46"><path fill="#FF3621" d="M20 2 38 12 20 22 2 12Z"/><path fill="#FF3621" d="M2 18 20 28 38 18v5L20 33 2 23Z"/><path fill="#FF3621" d="M2 29 20 39 38 29v5L20 44 2 34Z"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 16 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+  <symbol id="i-arch" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v2h11v-2M12 12v2"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21 4.6 13.6A5 5 0 0 1 12 6.9a5 5 0 0 1 7.4 6.7z"/><path d="M3 12h5l2-3 3 6 2-3h6"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3M12 15h6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 16c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></symbol>
+</svg>
+
+<header class="hero-hdr">
+  <div class="wrap">
+    <div class="brandbar">
+      <a class="logo-card" href="https://tinitiate.com" title="TINITIATE AI"><img src="../images/tinitiate-logo.png" alt="TINITIATE AI - Learn. Build. Lead the future."></a>
+      <span class="x">&times;</span>
+      <span class="dbx"><svg class="ic solid"><use href="#i-databricks"/></svg>Databricks</span>
+      <span class="tag">Reference Implementation</span>
+    </div>
+    <div class="hero">
+      <div class="eyebrow"><svg class="ic"><use href="#i-heart"/></svg>Enterprise Data Engineering · Healthcare</div>
+      <h1>Healthcare Data Platform: <span class="grad">Medallion Architecture</span> on Databricks Lakebase</h1>
+      <p class="lede">A healthcare data model ingested from <strong>SQL Server</strong>, refined through
+        <strong>Bronze → Silver → Gold</strong> Delta tables in Unity Catalog, and served from
+        <strong>Databricks Lakebase</strong> (managed Postgres). One codebase runs as a scheduled
+        <strong>batch</strong> job or a continuous <strong>streaming</strong> job.</p>
+      <div class="flow">
+        <span class="node" style="--n:#9ca3af"><svg class="ic"><use href="#i-db"/></svg>SQL Server</span>
+        <svg class="ic arrow"><use href="#i-arrow"/></svg>
+        <span class="node" style="--n:#d08a4a"><svg class="ic"><use href="#i-layers"/></svg>Bronze</span>
+        <svg class="ic arrow"><use href="#i-arrow"/></svg>
+        <span class="node" style="--n:#c0c6d0"><svg class="ic"><use href="#i-layers"/></svg>Silver</span>
+        <svg class="ic arrow"><use href="#i-arrow"/></svg>
+        <span class="node" style="--n:#e0b43a"><svg class="ic"><use href="#i-layers"/></svg>Gold</span>
+        <svg class="ic arrow"><use href="#i-arrow"/></svg>
+        <span class="node" style="--n:#6aa1d8"><svg class="ic"><use href="#i-db"/></svg>Lakebase Postgres</span>
+      </div>
+      <div class="badges">
+        <span><svg class="ic"><use href="#i-clock"/></svg>Batch · JDBC watermark</span>
+        <span><svg class="ic"><use href="#i-wave"/></svg>Streaming · SQL Server CDC / Kafka</span>
+        <span><svg class="ic"><use href="#i-history"/></svg>SCD2 history in Silver</span>
+        <span><svg class="ic"><use href="#i-shield"/></svg>Unity Catalog governed</span>
+        <span><svg class="ic"><use href="#i-cube"/></svg>Asset Bundle deploy</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="wrap">
+    <a href="#architecture"><svg class="ic"><use href="#i-arch"/></svg>Architecture</a>
+    <a href="#journey"><svg class="ic"><use href="#i-route"/></svg>Data journey</a>
+    <a href="#layers"><svg class="ic"><use href="#i-layers"/></svg>Medallion layers</a>
+    <a href="#modes"><svg class="ic"><use href="#i-bolt"/></svg>Batch vs streaming</a>
+    <a href="#model"><svg class="ic"><use href="#i-heart"/></svg>Data model</a>
+    <a href="#setup"><svg class="ic"><use href="#i-term"/></svg>Setup &amp; run</a>
+    <a href="#files"><svg class="ic"><use href="#i-file"/></svg>Project files</a>
+    <a href="README.md"><svg class="ic"><use href="#i-book"/></svg>Full README</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <!-- ============ ARCHITECTURE ============ -->
+  <section id="architecture">
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-arch"/></svg></span>Architecture</h2>
+    <p class="sub">Every change in the source system flows left to right. Silver and Gold use Delta Change Data Feed, so each step only processes what changed.</p>
+    <div class="card diagram">
+      <svg viewBox="0 0 1000 330" role="img" aria-labelledby="archTitle">
+        <title id="archTitle">SQL Server feeds Bronze by batch and CDC streaming; Bronze to Silver to Gold in Databricks; Gold published to Lakebase Postgres</title>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+
+        <!-- zones -->
+        <rect x="10" y="20" width="200" height="230" rx="12" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+        <text x="110" y="42" text-anchor="middle" font-size="13" font-weight="600" class="muted">SQL Server · HealthcareOLTP</text>
+        <rect x="245" y="20" width="545" height="290" rx="12" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+        <text x="517" y="42" text-anchor="middle" font-size="13" font-weight="600" class="muted">Databricks · Unity Catalog <tspan font-family="ui-monospace,Consolas,monospace">healthcare</tspan></text>
+        <rect x="815" y="20" width="175" height="290" rx="12" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+        <text x="902" y="42" text-anchor="middle" font-size="13" font-weight="600" class="muted">Lakebase · Postgres</text>
+
+        <!-- source -->
+        <rect x="30" y="66" width="160" height="62" rx="8" fill="var(--surface)" stroke="var(--src)" stroke-width="2"/>
+        <text x="110" y="93" text-anchor="middle" font-size="14" font-weight="600">hc.* tables</text>
+        <text x="110" y="112" text-anchor="middle" font-size="11.5" class="muted">10 OLTP tables</text>
+        <rect x="30" y="166" width="160" height="62" rx="8" fill="var(--surface)" stroke="var(--src)" stroke-width="2"/>
+        <text x="110" y="193" text-anchor="middle" font-size="14" font-weight="600">cdc.* change tables</text>
+        <text x="110" y="212" text-anchor="middle" font-size="11.5" class="muted">insert · update · delete</text>
+        <line x1="110" y1="128" x2="110" y2="164" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+        <!-- medallion -->
+        <rect x="265" y="110" width="140" height="80" rx="10" fill="var(--surface)" stroke="var(--bronze)" stroke-width="2.5"/>
+        <text x="335" y="143" text-anchor="middle" font-size="15" font-weight="700" fill="var(--bronze)" style="fill:var(--bronze)">Bronze</text>
+        <text x="335" y="163" text-anchor="middle" font-size="11.5" class="muted">append-only raw</text>
+
+        <rect x="455" y="110" width="140" height="80" rx="10" fill="var(--surface)" stroke="var(--silver)" stroke-width="2.5"/>
+        <text x="525" y="143" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--silver)">Silver</text>
+        <text x="525" y="163" text-anchor="middle" font-size="11.5" class="muted">clean · SCD1 / SCD2</text>
+
+        <rect x="645" y="110" width="130" height="80" rx="10" fill="var(--surface)" stroke="var(--gold)" stroke-width="2.5"/>
+        <text x="710" y="143" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--gold)">Gold</text>
+        <text x="710" y="163" text-anchor="middle" font-size="11.5" class="muted">star schema + aggs</text>
+
+        <rect x="455" y="240" width="140" height="48" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <text x="525" y="269" text-anchor="middle" font-size="12" class="muted">ops.dq_quarantine</text>
+
+        <rect x="645" y="240" width="130" height="48" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/>
+        <text x="710" y="262" text-anchor="middle" font-size="12">Databricks SQL</text>
+        <text x="710" y="278" text-anchor="middle" font-size="11" class="muted">BI · dashboards · ML</text>
+
+        <!-- lakebase -->
+        <rect x="830" y="110" width="145" height="80" rx="10" fill="var(--surface)" stroke="var(--pg)" stroke-width="2.5"/>
+        <text x="902" y="143" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--pg)">hc_gold</text>
+        <text x="902" y="163" text-anchor="middle" font-size="11.5" class="muted">tables · indexes · views</text>
+        <rect x="830" y="240" width="145" height="48" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/>
+        <text x="902" y="262" text-anchor="middle" font-size="12">Care &amp; billing apps</text>
+        <text x="902" y="278" text-anchor="middle" font-size="11" class="muted">low-latency lookups</text>
+
+        <!-- flows -->
+        <path d="M190,97 C228,97 228,135 263,135" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="228" y="88" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--accent)">batch</text>
+        <path d="M190,197 C228,197 228,165 263,165" fill="none" stroke="var(--pg)" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+        <text x="228" y="220" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--pg)">stream</text>
+
+        <line x1="405" y1="150" x2="453" y2="150" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="430" y="140" text-anchor="middle" font-size="10.5" class="muted">MERGE</text>
+        <line x1="595" y1="150" x2="643" y2="150" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="619" y="140" text-anchor="middle" font-size="10.5" class="muted">CDF</text>
+        <line x1="775" y1="150" x2="828" y2="150" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="801" y="140" text-anchor="middle" font-size="10.5" class="muted">upsert</text>
+
+        <line x1="525" y1="190" x2="525" y2="238" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arr)"/>
+        <text x="533" y="219" font-size="10.5" class="muted">DQ failures</text>
+        <line x1="710" y1="190" x2="710" y2="238" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr)"/>
+        <line x1="902" y1="190" x2="902" y2="238" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr)"/>
+      </svg>
+      <div class="legend">
+        <span style="--c: var(--accent)">Batch: JDBC extract on <code>modified_at</code> watermark</span>
+        <span class="dash" style="--c: var(--pg)">Streaming: SQL Server CDC poll or Debezium / Kafka</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DATA JOURNEY ============ -->
+  <section id="journey">
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-route"/></svg></span>Data journey: following one change through every layer</h2>
+    <p class="sub">Patient 17 in the seed data, Barbara Williams, moves from Plano to Frisco. Here is what each layer does with that one <code>UPDATE</code>. Changed values are <span class="pill">highlighted</span>.</p>
+
+    <div class="card table-card" style="margin-bottom:28px">
+      <table class="keeps">
+        <thead><tr><th>Layer</th><th>What it keeps</th><th>History?</th></tr></thead>
+        <tbody>
+          <tr><td style="color:var(--src)">SQL Server</td><td>The live operational row. CDC also writes every change to <code>cdc.*</code> change tables.</td><td>CDC tables keep changes for 3 days</td></tr>
+          <tr><td style="color:var(--bronze)">Bronze</td><td>Every change <em>event</em>, appended as it arrives and never changed. It holds the full CDC history for all tables.</td><td><strong>Yes: complete event log</strong></td></tr>
+          <tr><td style="color:var(--silver)">Silver</td><td>The <em>result</em> of applying the events in order, cleaned and validated. <code>patients</code>, <code>encounters</code> and <code>claims</code> keep one row per version (SCD2); the other tables keep the latest state (SCD1).</td><td><strong>Versioned history for patients, encounters and claims</strong></td></tr>
+          <tr><td style="color:var(--gold)">Gold</td><td>Business-ready star schema built from the <em>current</em> Silver versions. Facts point to the patient version that was valid at the time of the visit.</td><td>Point in time through <code>dim_patient</code></td></tr>
+          <tr><td style="color:var(--pg)">Lakebase</td><td>A copy of Gold in Postgres, kept in sync with upserts and deletes.</td><td>Same as Gold</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="journey">
+
+      <!-- STEP 1 -->
+      <div class="jstep" style="--c: var(--src)">
+        <div class="jnum">1</div>
+        <h3>SQL Server: the change happens</h3>
+        <p>An application updates the patient's address and sets <code>modified_at</code>. SQL Server CDC then copies the changed row into the change table <code>cdc.hc_patients_CT</code>, tagged with its operation and log sequence number (LSN).</p>
+<pre><code>UPDATE hc.patients
+   SET city = 'Frisco', zip_code = '75034', modified_at = SYSUTCDATETIME()   -- 2026-11-29 10:15:32
+ WHERE patient_id = 17;</code></pre>
+        <div class="mini-wrap" style="--c: var(--src)">
+          <div class="mini-cap">cdc.hc_patients_CT (written by SQL Server)</div>
+          <table class="mini">
+            <thead><tr><th class="meta">__$operation</th><th class="meta">__$start_lsn</th><th>patient_id</th><th>last_name</th><th>city</th><th>state</th><th>zip_code</th><th>modified_at</th></tr></thead>
+            <tbody><tr><td class="meta">4 (update)</td><td class="meta">0x0000002A000001F8…</td><td>17</td><td>WILLIAMS</td><td class="chg">Frisco</td><td>Tx</td><td class="chg">75034</td><td>2026-11-29 10:15:32</td></tr></tbody>
+          </table>
+        </div>
+        <p class="note">The values are still raw (<code>WILLIAMS</code>, <code>Tx</code>). Cleaning happens later, in Silver.</p>
+      </div>
+
+      <!-- STEP 2 -->
+      <div class="jstep" style="--c: var(--bronze)">
+        <div class="jnum">2</div>
+        <h3>Bronze: record the event exactly as received</h3>
+        <p>An ingestion notebook copies the change into <code>healthcare.bronze.patients</code>. Bronze <strong>only appends</strong>: the earlier row stays, and the new event is added below it with metadata saying what happened and in what order.</p>
+        <div class="how">
+          <span><b>Batch</b> 01_bronze_batch_jdbc: <code>WHERE modified_at &gt;= last watermark</code> → <code>_op = UPSERT</code></span>
+          <span><b>Streaming</b> 01_bronze_stream_cdc: reads <code>cdc.fn_cdc_get_all_changes_hc_patients</code> every 15 s → <code>_op = INSERT / UPDATE / DELETE</code></span>
+        </div>
+        <div class="mini-wrap" style="--c: var(--bronze)">
+          <div class="mini-cap">bronze.patients (append-only)</div>
+          <table class="mini">
+            <thead><tr><th>patient_id</th><th>last_name</th><th>city</th><th>state</th><th>zip_code</th><th class="meta">_op</th><th class="meta">_source_ts</th><th class="meta">_lsn</th><th class="meta">_ingest_mode</th></tr></thead>
+            <tbody>
+              <tr class="old"><td>17</td><td>WILLIAMS</td><td>Plano</td><td>Tx</td><td>75017</td><td class="meta">UPSERT</td><td class="meta">2026-11-27 18:42:10</td><td class="meta">NULL</td><td class="meta">batch_jdbc</td></tr>
+              <tr><td>17</td><td>WILLIAMS</td><td class="chg">Frisco</td><td>Tx</td><td class="chg">75034</td><td class="meta">UPDATE</td><td class="meta">2026-11-29 10:15:32</td><td class="meta">0x…01F8…0003</td><td class="meta">stream_sqlserver_cdc</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note"><code>_source_ts</code> (the source <code>modified_at</code>) and <code>_lsn</code> together decide the order of changes. If anything goes wrong downstream, Silver and Gold can be rebuilt by replaying Bronze. The CDC position is saved in <code>ops.cdc_offsets</code> and the batch watermark in <code>ops.watermarks</code>.</p>
+      </div>
+
+      <!-- STEP 3 -->
+      <div class="jstep" style="--c: var(--silver)">
+        <div class="jnum">3</div>
+        <h3>Silver: clean, validate, then apply the change and keep history</h3>
+        <p><code>02_silver</code> reads the new Bronze rows as a stream and processes each micro-batch in three steps.</p>
+        <div class="how">
+          <span><b>① Cleanse</b> <code>WILLIAMS→Williams</code> · <code>Tx→TX</code> · gender <code>NULL→U</code> · phone digits only</span>
+          <span><b>② Validate</b> MRN present, date of birth valid… failures go to <code>ops.dq_quarantine</code></span>
+          <span><b>③ Merge</b> latest event per key, in <code>_source_ts</code> + <code>_lsn</code> order</span>
+        </div>
+        <p>For <code>patients</code>, <code>encounters</code> and <code>claims</code> the merge is <strong>SCD Type 2</strong>. Silver doesn't overwrite the old address. It <em>closes</em> the current version by setting <code>effective_to</code> and <code>is_current = false</code>, then <em>inserts</em> a new current version. A change counts only if a tracked column differs, so a repeated or identical event creates no version.</p>
+        <div class="mini-wrap" style="--c: var(--silver)">
+          <div class="mini-cap">silver.patients (SCD2 history)</div>
+          <table class="mini">
+            <thead><tr><th>patient_id</th><th>last_name</th><th>city</th><th>state</th><th>zip_code</th><th>gender</th><th class="meta">effective_from</th><th class="meta">effective_to</th><th class="meta">is_current</th></tr></thead>
+            <tbody>
+              <tr class="old"><td>17</td><td>Williams</td><td>Plano</td><td>TX</td><td>75017</td><td>U</td><td class="meta">1900-01-01 00:00:00</td><td class="meta chg">2026-11-29 10:15:32</td><td class="meta chg">false</td></tr>
+              <tr><td>17</td><td>Williams</td><td class="chg">Frisco</td><td>TX</td><td class="chg">75034</td><td>U</td><td class="meta">2026-11-29 10:15:32</td><td class="meta">NULL</td><td class="meta">true</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">The first version starts at <code>1900-01-01</code>, so visits from before the first load still match a version. A CDC <code>DELETE</code> on an SCD2 table closes the current version and adds no new one, so the key no longer has a current row.</p>
+        <div class="mini-wrap" style="--c: var(--silver)">
+          <div class="mini-cap">silver.claims (SCD2: the adjudication trail of claim 601)</div>
+          <table class="mini">
+            <thead><tr><th>claim_id</th><th>claim_status</th><th>allowed_amount</th><th>paid_amount</th><th>paid_date</th><th class="meta">effective_from</th><th class="meta">effective_to</th><th class="meta">is_current</th></tr></thead>
+            <tbody>
+              <tr class="old"><td>601</td><td>SUBMITTED</td><td>NULL</td><td>NULL</td><td>NULL</td><td class="meta">1900-01-01 00:00:00</td><td class="meta">2026-11-30 09:02:11</td><td class="meta">false</td></tr>
+              <tr><td>601</td><td class="chg">PAID</td><td class="chg">900.00</td><td class="chg">810.00</td><td class="chg">2026-11-30</td><td class="meta">2026-11-30 09:02:11</td><td class="meta">NULL</td><td class="meta">true</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note"><code>encounters</code> work the same way, so a visit's history shows OPEN, then DISCHARGED, with each status change kept as a version. The other Silver tables (diagnoses, procedures, labs, prescriptions, reference data) are <strong>SCD Type 1</strong>: one row per key with the latest values, and a <code>DELETE</code> removes the row. Their full change history is still in Bronze.</p>
+        <div class="callout">The history type is one setting per table: <code>"scd": 1</code> or <code>2</code> in <code>SOURCE_TABLES</code> (<code>notebooks/common/config.py</code>). After changing it, stop the streaming job and rerun <code>00_setup</code>, which rebuilds that Silver table from Bronze.</div>
+      </div>
+
+      <!-- STEP 4 -->
+      <div class="jstep" style="--c: var(--gold)">
+        <div class="jnum">4</div>
+        <h3>Gold: rebuild only what the change affects</h3>
+        <p><code>03_gold</code> reads Silver's <strong>Change Data Feed</strong>, sees that <code>patient_id 17</code> changed, and recomputes only the Gold rows for that patient. Gold models read only the <em>current</em> version of SCD2 tables (<code>WHERE is_current</code>), so <code>fact_claim</code> shows a claim's latest status while its history stays in Silver. Each patient version becomes a row in <code>dim_patient</code> with its own surrogate key. Each visit points to the version that was valid on its <code>admit_ts</code>, so old visits keep the Plano address and new ones get Frisco.</p>
+        <div class="two">
+          <div class="mini-wrap" style="--c: var(--gold)">
+            <div class="mini-cap">gold.dim_patient</div>
+            <table class="mini">
+              <thead><tr><th class="meta">patient_sk</th><th>patient_id</th><th>city</th><th>effective_from</th><th>is_current</th></tr></thead>
+              <tbody>
+                <tr class="old"><td class="meta">…5521</td><td>17</td><td>Plano</td><td>1900-01-01</td><td>false</td></tr>
+                <tr><td class="meta chg">…9034</td><td>17</td><td class="chg">Frisco</td><td>2026-11-29</td><td>true</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="mini-wrap" style="--c: var(--gold)">
+            <div class="mini-cap">gold.fact_encounter</div>
+            <table class="mini">
+              <thead><tr><th>encounter_id</th><th>admit_ts</th><th class="meta">patient_sk</th><th>diagnosis_count</th><th>total_billed</th></tr></thead>
+              <tbody>
+                <tr><td>216</td><td>2025-08-03</td><td class="meta">…5521 (Plano)</td><td>2</td><td>8 592.00</td></tr>
+                <tr><td>601</td><td>2026-11-29</td><td class="meta chg">…9034 (Frisco)</td><td>1</td><td>1 500.00</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="note">Gold rewrites a row only when its hash changes, so Gold's own change feed lists real changes only. Aggregates such as daily census, readmissions and payer claims are small, so they are fully recalculated.</p>
+      </div>
+
+      <!-- STEP 5 -->
+      <div class="jstep" style="--c: var(--pg)">
+        <div class="jnum">5</div>
+        <h3>Lakebase: publish to Postgres for apps</h3>
+        <p><code>04_publish_lakebase</code> reads Gold's change feed, finds the changed keys (two <code>dim_patient</code> rows plus any affected facts), and applies them to Postgres in one transaction per table.</p>
+<pre><code>INSERT INTO hc_gold.dim_patient (...) SELECT ... FROM hc_gold_stage.dim_patient
+ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUDED.is_current, ...;</code></pre>
+        <p class="note">Apps then read <code>hc_gold.vw_patient_current</code>, which returns Frisco, with millisecond lookups. In streaming mode, the whole path from step 1 to step 5 takes about 1–2 minutes.</p>
+      </div>
+    </div>
+
+    <h3 style="margin-top:8px">And a delete?</h3>
+    <p class="sub" style="margin-bottom:12px">A secondary diagnosis entered in error is removed: <code>DELETE FROM hc.diagnoses WHERE diagnosis_id = 10216</code>.</p>
+    <div class="card table-card">
+      <table>
+        <thead><tr><th>Layer</th><th>What happens</th></tr></thead>
+        <tbody>
+          <tr><td style="color:var(--src);font-weight:600">SQL Server</td><td>CDC records <code>__$operation = 1</code> (delete) with the row's last values.</td></tr>
+          <tr><td style="color:var(--bronze);font-weight:600">Bronze</td><td>A new row is appended with <code>_op = DELETE</code>. The earlier rows for 10216 stay, so the full trail is kept. <em>Batch-only ingestion cannot see deletes; only CDC can.</em></td></tr>
+          <tr><td style="color:var(--silver);font-weight:600">Silver</td><td>SCD1 <code>MERGE … WHEN MATCHED AND _op = 'DELETE' THEN DELETE</code>: diagnosis 10216 is removed from <code>silver.diagnoses</code>.</td></tr>
+          <tr><td style="color:var(--gold);font-weight:600">Gold</td><td>The change feed shows that encounter 216 was affected, so its <code>fact_encounter</code> row is recomputed with <code>diagnosis_count</code> going from <strong>2 to 1</strong>.</td></tr>
+          <tr><td style="color:var(--pg);font-weight:600">Lakebase</td><td>The <code>fact_encounter</code> row for 216 is upserted with the new count.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ LAYERS ============ -->
+  <section id="layers">
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-layers"/></svg></span>Medallion layers</h2>
+    <p class="sub">Every write is idempotent, so a retried micro-batch never duplicates or corrupts data.</p>
+    <div class="grid g3">
+      <div class="card layer" style="--c: var(--bronze)">
+        <h3>Bronze</h3>
+        <p>Raw source rows, appended and never updated. Each row is tagged with <code>_op</code>, <code>_source_ts</code>, <code>_lsn</code> and ingestion metadata, so Bronze is a full audit trail you can replay.</p>
+        <div class="file">01_bronze_batch_jdbc · 01_bronze_stream_cdc</div>
+      </div>
+      <div class="card layer" style="--c: var(--silver)">
+        <h3>Silver</h3>
+        <p>Cleansing, data-quality rules with a quarantine table, de-duplication, and ordered CDC apply. <code>patients</code>, <code>encounters</code> and <code>claims</code> keep full version history (SCD2); the other tables keep the latest state (SCD1).</p>
+        <div class="file">02_silver · CLEANSE_RULES / DQ_RULES</div>
+      </div>
+      <div class="card layer" style="--c: var(--gold)">
+        <h3>Gold</h3>
+        <p>Star schema and aggregates defined as SQL. Each run recomputes only the keys that changed and rewrites a row only when its hash differs.</p>
+        <div class="file">03_gold · common/gold_models</div>
+      </div>
+      <div class="card layer" style="--c: var(--pg)">
+        <h3>Lakebase</h3>
+        <p>The Gold Change Data Feed is bulk-loaded into staging tables, then applied with <code>INSERT … ON CONFLICT</code> and <code>DELETE</code>, in one transaction per table. Login uses a short-lived OAuth token.</p>
+        <div class="file">04_publish_lakebase · sql/lakebase</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MODES ============ -->
+  <section id="modes">
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-bolt"/></svg></span>Batch vs streaming</h2>
+    <p class="sub">Silver, Gold and the publisher are the same notebooks in both jobs. Only the trigger changes.</p>
+    <div class="card table-card">
+      <table>
+        <thead><tr><th></th><th>Batch · <code>hc-batch-medallion</code></th><th>Streaming · <code>hc-streaming-medallion</code></th></tr></thead>
+        <tbody>
+          <tr><td><strong>Source read</strong></td><td><code>WHERE modified_at &gt;= watermark</code></td><td>CDC <code>fn_cdc_get_all_changes_*</code> or Debezium</td></tr>
+          <tr><td><strong>Hard deletes</strong></td><td>Not visible</td><td>Captured</td></tr>
+          <tr><td><strong>Trigger</strong></td><td><code>run_mode=batch</code> → <code>availableNow</code></td><td><code>run_mode=streaming</code> → every 30 s</td></tr>
+          <tr><td><strong>Schedule</strong></td><td>Daily 02:00 UTC (5 chained tasks)</td><td>Continuous (4 parallel tasks)</td></tr>
+          <tr><td><strong>Latency</strong></td><td>Hours</td><td>About 1–2 minutes end to end</td></tr>
+          <tr><td><strong>Compute</strong></td><td>Serverless jobs</td><td>Classic job cluster</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sub" style="margin-top:12px">Both jobs share the same checkpoints, so you can switch between them. Never run them at the same time.</p>
+  </section>
+
+  <!-- ============ MODEL ============ -->
+  <section id="model">
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-heart"/></svg></span>Healthcare data model</h2>
+    <p class="sub">The source tables are synthetic: no real PHI is used.</p>
+    <div class="grid g2">
+      <div class="card table-card">
+        <h3 style="margin:12px 4px 4px">Source · SQL Server <code>hc</code></h3>
+        <table>
+          <thead><tr><th>Table</th><th>Holds</th></tr></thead>
+          <tbody>
+            <tr><td><code>patients</code> <span class="pill">SCD2</span></td><td>Demographics, MRN, coverage</td></tr>
+            <tr><td><code>providers</code></td><td>Clinicians, NPI, specialty</td></tr>
+            <tr><td><code>facilities</code></td><td>Hospitals, clinics, urgent care</td></tr>
+            <tr><td><code>payers</code></td><td>Commercial, Medicare, Medicaid, self-pay</td></tr>
+            <tr><td><code>encounters</code> <span class="pill">SCD2</span></td><td>Inpatient, outpatient, ED and telehealth visits</td></tr>
+            <tr><td><code>diagnoses</code></td><td>ICD-10 codes per encounter</td></tr>
+            <tr><td><code>procedures</code></td><td>CPT codes per encounter</td></tr>
+            <tr><td><code>prescriptions</code></td><td>Medication orders (NDC)</td></tr>
+            <tr><td><code>lab_results</code></td><td>LOINC results with reference ranges</td></tr>
+            <tr><td><code>claims</code> <span class="pill">SCD2</span></td><td>Billed, allowed and paid amounts, status, denials</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card table-card">
+        <h3 style="margin:12px 4px 4px">Gold · star schema (also in Lakebase)</h3>
+        <table>
+          <thead><tr><th>Table</th><th>Grain / measures</th></tr></thead>
+          <tbody>
+            <tr><td><code>dim_patient</code></td><td>Patient version, point-in-time <code>patient_sk</code></td></tr>
+            <tr><td><code>dim_provider</code> · <code>dim_facility</code> · <code>dim_payer</code> · <code>dim_date</code></td><td>One row per member</td></tr>
+            <tr><td><code>fact_encounter</code></td><td>LOS, primary ICD-10, diagnosis and procedure counts, billed and paid totals</td></tr>
+            <tr><td><code>fact_claim</code></td><td>Days to payment, denial flag</td></tr>
+            <tr><td><code>fact_lab_result</code></td><td>Abnormal flag (L / H / N)</td></tr>
+            <tr><td><code>fact_prescription</code></td><td>Days supply</td></tr>
+            <tr><td><code>agg_daily_census</code></td><td>Admissions, discharges, census by day and facility</td></tr>
+            <tr><td><code>agg_readmissions_monthly</code></td><td>30-day readmission rate</td></tr>
+            <tr><td><code>agg_payer_claims_monthly</code></td><td>Totals, denial rate, average days to pay</td></tr>
+          </tbody>
+        </table>
+        <p class="sub" style="margin:10px 4px">Lakebase views: <code>vw_patient_current</code>, <code>vw_patient_360</code>, <code>vw_open_inpatients</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SETUP ============ -->
+  <section id="setup">
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-term"/></svg></span>Setup &amp; run</h2>
+    <p class="sub">The <a href="README.md#setup">README</a> has the full instructions, including the network and service-principal setup.</p>
+    <div class="grid g2">
+      <div class="card">
+        <ol class="steps">
+          <li><strong>Prepare SQL Server</strong>Run <code>sql/sqlserver/01</code> → <code>04</code>: schema, seed data, CDC, simulator.</li>
+          <li><strong>Add secrets</strong>Create scope <code>healthcare</code> with <code>sqlserver-host</code>, <code>-database</code>, <code>-user</code>, <code>-password</code>.</li>
+          <li><strong>Create Lakebase</strong>Create a database instance named <code>hc-lakebase</code>. No password secret is needed.</li>
+          <li><strong>Deploy</strong>Run <code>databricks bundle deploy -t dev</code>, or clone this repo as a Git folder.</li>
+          <li><strong>Initial load</strong>Run <code>hc-batch-medallion</code> once.</li>
+          <li><strong>Go live</strong>Unpause <code>hc-streaming-medallion</code>, then generate traffic in SQL Server.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Commands</h3>
+<pre><code>cd lakebase_healthcare
+databricks bundle validate
+databricks bundle deploy -t dev
+databricks bundle run hc_batch_medallion -t dev</code></pre>
+        <h3>Generate live changes</h3>
+<pre><code>EXEC hc.usp_simulate_activity @new_encounters = 10;</code></pre>
+        <h3>Check Lakebase</h3>
+<pre><code>SELECT * FROM hc_gold.vw_patient_360
+ORDER BY lifetime_billed DESC LIMIT 10;</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FILES ============ -->
+  <section id="files">
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-file"/></svg></span>Project files</h2>
+    <div class="card">
+      <ul class="files">
+        <li><a href="databricks.yml">databricks.yml</a><span>Asset Bundle: batch job, streaming job, optional declarative pipeline</span></li>
+        <li><a href="sql/sqlserver/01_create_source_schema.sql">sql/sqlserver/01_create_source_schema.sql</a><span>OLTP healthcare schema</span></li>
+        <li><a href="sql/sqlserver/02_seed_data.sql">sql/sqlserver/02_seed_data.sql</a><span>Synthetic data with deliberately messy values</span></li>
+        <li><a href="sql/sqlserver/03_enable_cdc.sql">sql/sqlserver/03_enable_cdc.sql</a><span>CDC and a read-only login</span></li>
+        <li><a href="sql/sqlserver/04_simulate_activity.sql">sql/sqlserver/04_simulate_activity.sql</a><span>Procedure that generates inserts, updates and deletes</span></li>
+        <li><a href="sql/lakebase/01_create_gold_schema.sql">sql/lakebase/01_create_gold_schema.sql</a><span>Postgres tables, indexes, views</span></li>
+        <li><a href="notebooks/common/config.py">notebooks/common/config.py</a><span>Settings, data model, cleansing and DQ rules, Gold specs</span></li>
+        <li><a href="notebooks/common/medallion_lib.py">notebooks/common/medallion_lib.py</a><span>SCD1, SCD2 and keyed Gold merge functions</span></li>
+        <li><a href="notebooks/common/gold_models.py">notebooks/common/gold_models.py</a><span>Gold SQL models</span></li>
+        <li><a href="notebooks/common/lakebase.py">notebooks/common/lakebase.py</a><span>OAuth credential and Postgres upsert</span></li>
+        <li><a href="notebooks/00_setup.py">notebooks/00_setup.py</a><span>Catalog, schemas, tables with CDF enabled</span></li>
+        <li><a href="notebooks/01_bronze_batch_jdbc.py">notebooks/01_bronze_batch_jdbc.py</a><span>Batch ingestion</span></li>
+        <li><a href="notebooks/01_bronze_stream_cdc.py">notebooks/01_bronze_stream_cdc.py</a><span>Streaming ingestion (CDC poll or Debezium)</span></li>
+        <li><a href="notebooks/02_silver.py">notebooks/02_silver.py</a><span>Bronze → Silver</span></li>
+        <li><a href="notebooks/03_gold.py">notebooks/03_gold.py</a><span>Silver → Gold</span></li>
+        <li><a href="notebooks/04_publish_lakebase.py">notebooks/04_publish_lakebase.py</a><span>Gold → Lakebase</span></li>
+        <li><a href="notebooks/dlt/medallion_declarative_pipeline.py">notebooks/dlt/medallion_declarative_pipeline.py</a><span>Optional declarative (DLT) version</span></li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap"><img src="../images/tinitiate-logo.png" alt="TINITIATE AI"> © TINITIATE.COM · Healthcare Lakebase capstone · <a href="README.md">README</a> · <a href="../README.md">Databricks tutorial home</a></div>
+</footer>
+
+</body>
+</html>
