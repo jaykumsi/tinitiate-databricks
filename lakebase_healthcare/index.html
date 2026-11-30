@@ -115,38 +115,140 @@
   .callout code { background: var(--surface); }
 
   footer { color: var(--muted); font-size: .88rem; padding: 40px 0 48px; margin-top: 36px; border-top: 1px solid var(--line); }
+
+  /* ---- icons ---- */
+  .ic { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.14em; }
+  .ic.solid { stroke: none; }
+  h2 { display: flex; align-items: center; gap: 12px; }
+  .h2ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+  .h2ic .ic { width: 20px; height: 20px; }
+
+  /* ---- hero header ---- */
+  header.hero-hdr {
+    position: relative; overflow: hidden; color: #f4f5f7; border-bottom: 0;
+    background:
+      radial-gradient(900px 420px at 88% -10%, rgba(255,54,33,.38), transparent 60%),
+      radial-gradient(700px 360px at -5% 110%, rgba(240,230,0,.16), transparent 60%),
+      linear-gradient(160deg, #0b1020 0%, #121a2e 55%, #1a1020 100%);
+  }
+  header.hero-hdr::before {        /* faint grid */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: 36px 36px;
+    -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
+  }
+  header.hero-hdr .wrap { position: relative; }
+  .brandbar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 18px; padding: 26px 0 0; }
+  .logo-card { background: #fff; border-radius: 12px; padding: 4px 10px; display: inline-flex; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .logo-card img { display: block; width: 190px; height: 48px; object-fit: cover; }
+  .brandbar .x { color: rgba(255,255,255,.4); font-size: 1.3rem; font-weight: 300; }
+  .dbx { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.25rem; letter-spacing: -.01em; color: #fff; }
+  .dbx .ic { width: 34px; height: 36px; }
+  .brandbar .tag { margin-left: auto; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    padding: 5px 12px; border-radius: 999px; color: #0b1020; background: #f0e600; }
+  header.hero-hdr .hero { padding: 44px 0 40px; }
+  header.hero-hdr .eyebrow { color: #ff8a70; display: inline-flex; align-items: center; gap: 8px; }
+  header.hero-hdr h1 { font-size: clamp(2.1rem, 5vw, 3.3rem); max-width: 900px; color: #fff; margin: 10px 0 16px; }
+  header.hero-hdr h1 .grad { background: linear-gradient(90deg, #ff6a4d, #ffb347 55%, #f0e600); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header.hero-hdr .lede { color: #c3c8d4; }
+  header.hero-hdr .lede strong { color: #fff; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 28px; }
+  .flow .node { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; font-weight: 600; font-size: .92rem;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color: #fff; }
+  .flow .node .ic { width: 18px; height: 18px; color: var(--n); }
+  .flow .arrow { color: rgba(255,255,255,.35); width: 18px; height: 18px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .badges span { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: #c3c8d4; padding: 4px 10px; border-radius: 999px; border: 1px dashed rgba(255,255,255,.2); }
+  .badges .ic { color: #ffb347; }
+
+  /* ---- sticky nav ---- */
+  nav.toc { position: sticky; top: 0; z-index: 10; display: block; border-top: 0; border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); padding: 0; }
+  nav.toc .wrap { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 10px 24px; }
+  nav.toc a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; font-size: .86rem; }
+  nav.toc a:hover { background: var(--accent-soft); text-decoration: none; }
+  footer .wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+  footer img { height: 30px; width: 96px; object-fit: cover; background: #fff; border-radius: 6px; padding: 0 4px; }
 </style>
 </head>
 <body>
 
-<header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-databricks" viewBox="0 0 40 46"><path fill="#FF3621" d="M20 2 38 12 20 22 2 12Z"/><path fill="#FF3621" d="M2 18 20 28 38 18v5L20 33 2 23Z"/><path fill="#FF3621" d="M2 29 20 39 38 29v5L20 44 2 34Z"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 16 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+  <symbol id="i-arch" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v2h11v-2M12 12v2"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21 4.6 13.6A5 5 0 0 1 12 6.9a5 5 0 0 1 7.4 6.7z"/><path d="M3 12h5l2-3 3 6 2-3h6"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3M12 15h6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 16c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></symbol>
+</svg>
+
+<header class="hero-hdr">
   <div class="wrap">
+    <div class="brandbar">
+      <a class="logo-card" href="https://tinitiate.com" title="TINITIATE AI"><img src="../images/tinitiate-logo.png" alt="TINITIATE AI - Learn. Build. Lead the future."></a>
+      <span class="x">&times;</span>
+      <span class="dbx"><svg class="ic solid"><use href="#i-databricks"/></svg>Databricks</span>
+      <span class="tag">Capstone project</span>
+    </div>
     <div class="hero">
-      <div class="eyebrow">TINITIATE · Databricks capstone</div>
-      <h1>Healthcare Lakebase: a medallion lakehouse from SQL Server to Postgres</h1>
+      <div class="eyebrow"><svg class="ic"><use href="#i-heart"/></svg>Healthcare data engineering</div>
+      <h1>Healthcare Lakebase: a <span class="grad">medallion lakehouse</span> from SQL Server to Postgres</h1>
       <p class="lede">A healthcare data model ingested from <strong>SQL Server</strong>, refined through
         <strong>Bronze → Silver → Gold</strong> Delta tables in Unity Catalog, and served from
         <strong>Databricks Lakebase</strong> (managed Postgres). One codebase runs as a scheduled
         <strong>batch</strong> job or a continuous <strong>streaming</strong> job.</p>
+      <div class="flow">
+        <span class="node" style="--n:#9ca3af"><svg class="ic"><use href="#i-db"/></svg>SQL Server</span>
+        <svg class="ic arrow"><use href="#i-arrow"/></svg>
+        <span class="node" style="--n:#d08a4a"><svg class="ic"><use href="#i-layers"/></svg>Bronze</span>
+        <svg class="ic arrow"><use href="#i-arrow"/></svg>
+        <span class="node" style="--n:#c0c6d0"><svg class="ic"><use href="#i-layers"/></svg>Silver</span>
+        <svg class="ic arrow"><use href="#i-arrow"/></svg>
+        <span class="node" style="--n:#e0b43a"><svg class="ic"><use href="#i-layers"/></svg>Gold</span>
+        <svg class="ic arrow"><use href="#i-arrow"/></svg>
+        <span class="node" style="--n:#6aa1d8"><svg class="ic"><use href="#i-db"/></svg>Lakebase Postgres</span>
+      </div>
+      <div class="badges">
+        <span><svg class="ic"><use href="#i-clock"/></svg>Batch · JDBC watermark</span>
+        <span><svg class="ic"><use href="#i-wave"/></svg>Streaming · SQL Server CDC / Kafka</span>
+        <span><svg class="ic"><use href="#i-history"/></svg>SCD2 history in Silver</span>
+        <span><svg class="ic"><use href="#i-shield"/></svg>Unity Catalog governed</span>
+        <span><svg class="ic"><use href="#i-cube"/></svg>Asset Bundle deploy</span>
+      </div>
     </div>
-    <nav class="toc">
-      <a href="#architecture">Architecture</a>
-      <a href="#journey">Data journey</a>
-      <a href="#layers">Medallion layers</a>
-      <a href="#modes">Batch vs streaming</a>
-      <a href="#model">Data model</a>
-      <a href="#setup">Setup &amp; run</a>
-      <a href="#files">Project files</a>
-      <a href="README.md">Full README</a>
-    </nav>
   </div>
 </header>
+
+<nav class="toc">
+  <div class="wrap">
+    <a href="#architecture"><svg class="ic"><use href="#i-arch"/></svg>Architecture</a>
+    <a href="#journey"><svg class="ic"><use href="#i-route"/></svg>Data journey</a>
+    <a href="#layers"><svg class="ic"><use href="#i-layers"/></svg>Medallion layers</a>
+    <a href="#modes"><svg class="ic"><use href="#i-bolt"/></svg>Batch vs streaming</a>
+    <a href="#model"><svg class="ic"><use href="#i-heart"/></svg>Data model</a>
+    <a href="#setup"><svg class="ic"><use href="#i-term"/></svg>Setup &amp; run</a>
+    <a href="#files"><svg class="ic"><use href="#i-file"/></svg>Project files</a>
+    <a href="README.md"><svg class="ic"><use href="#i-book"/></svg>Full README</a>
+  </div>
+</nav>
 
 <main class="wrap">
 
   <!-- ============ ARCHITECTURE ============ -->
   <section id="architecture">
-    <h2>Architecture</h2>
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-arch"/></svg></span>Architecture</h2>
     <p class="sub">Every change in the source system flows left to right. Silver and Gold use Delta Change Data Feed, so each step only processes what changed.</p>
     <div class="card diagram">
       <svg viewBox="0 0 1000 330" role="img" aria-labelledby="archTitle">
@@ -229,7 +331,7 @@
 
   <!-- ============ DATA JOURNEY ============ -->
   <section id="journey">
-    <h2>Data journey: following one change through every layer</h2>
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-route"/></svg></span>Data journey: following one change through every layer</h2>
     <p class="sub">Patient 17 in the seed data, Barbara Williams, moves from Plano to Frisco. Here is what each layer does with that one <code>UPDATE</code>. Changed values are <span class="pill">highlighted</span>.</p>
 
     <div class="card table-card" style="margin-bottom:28px">
@@ -382,7 +484,7 @@ ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUD
 
   <!-- ============ LAYERS ============ -->
   <section id="layers">
-    <h2>Medallion layers</h2>
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-layers"/></svg></span>Medallion layers</h2>
     <p class="sub">Every write is idempotent, so a retried micro-batch never duplicates or corrupts data.</p>
     <div class="grid g3">
       <div class="card layer" style="--c: var(--bronze)">
@@ -410,7 +512,7 @@ ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUD
 
   <!-- ============ MODES ============ -->
   <section id="modes">
-    <h2>Batch vs streaming</h2>
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-bolt"/></svg></span>Batch vs streaming</h2>
     <p class="sub">Silver, Gold and the publisher are the same notebooks in both jobs. Only the trigger changes.</p>
     <div class="card table-card">
       <table>
@@ -430,7 +532,7 @@ ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUD
 
   <!-- ============ MODEL ============ -->
   <section id="model">
-    <h2>Healthcare data model</h2>
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-heart"/></svg></span>Healthcare data model</h2>
     <p class="sub">The source tables are synthetic: no real PHI is used.</p>
     <div class="grid g2">
       <div class="card table-card">
@@ -474,7 +576,7 @@ ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUD
 
   <!-- ============ SETUP ============ -->
   <section id="setup">
-    <h2>Setup &amp; run</h2>
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-term"/></svg></span>Setup &amp; run</h2>
     <p class="sub">The <a href="README.md#setup">README</a> has the full instructions, including the network and service-principal setup.</p>
     <div class="grid g2">
       <div class="card">
@@ -504,7 +606,7 @@ ORDER BY lifetime_billed DESC LIMIT 10;</code></pre>
 
   <!-- ============ FILES ============ -->
   <section id="files">
-    <h2>Project files</h2>
+    <h2><span class="h2ic"><svg class="ic"><use href="#i-file"/></svg></span>Project files</h2>
     <div class="card">
       <ul class="files">
         <li><a href="databricks.yml">databricks.yml</a><span>Asset Bundle: batch job, streaming job, optional declarative pipeline</span></li>
@@ -531,7 +633,7 @@ ORDER BY lifetime_billed DESC LIMIT 10;</code></pre>
 </main>
 
 <footer>
-  <div class="wrap">© TINITIATE.COM · Healthcare Lakebase capstone · <a href="README.md">README</a> · <a href="../README.md">Databricks tutorial home</a></div>
+  <div class="wrap"><img src="../images/tinitiate-logo.png" alt="TINITIATE AI"> © TINITIATE.COM · Healthcare Lakebase capstone · <a href="README.md">README</a> · <a href="../README.md">Databricks tutorial home</a></div>
 </footer>
 
 </body>
