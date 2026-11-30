@@ -53,6 +53,16 @@ The files in this repository are arranged in a practical learning order:
 
 This order helps students begin with setup, then understand the operations, then apply them through the exercises, and finally use the supporting examples and data files.
 
+### Capstone project: Healthcare Lakebase (medallion architecture)
+
+[lakebase_healthcare/](lakebase_healthcare/README.md) is a complete project. It loads a healthcare data model from **SQL Server** through **Bronze → Silver → Gold** Delta tables and serves Gold from **Databricks Lakebase (Postgres)**. It includes both a **batch** job (JDBC watermark) and a **streaming** job (SQL Server CDC or Debezium/Kafka).
+
+### Helper file: dbfs_lab.py
+
+The file [databricks/exercises/dbfs_lab.py](databricks/exercises/dbfs_lab.py) is the helper script for the lab. It contains reusable functions such as `create_folder`, `list_files`, `create_file`, and `select_file_as_table` so students can focus on the DBFS workflow instead of writing all the lower-level code by hand.
+
+Students usually load this file into a Databricks notebook and then use the helper functions in later cells. This keeps the exercises easier to follow and helps beginners learn the basic DBFS operations step by step.
+
 ## Databricks Basics
 
 - DBFS folder creation
