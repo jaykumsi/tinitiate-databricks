@@ -2,7 +2,7 @@
 
 © TINITIATE.COM
 
-This project builds a healthcare data platform on Databricks. It moves data from a **SQL Server** source into a **Bronze → Silver → Gold** medallion lakehouse in Unity Catalog, then serves Gold from **Databricks Lakebase** (managed Postgres) for low-latency apps. It has a **batch** path and a **streaming** path, and both share the same Silver/Gold/publish code.
+This project builds a healthcare data platform on Databricks. It moves data from a **SQL Server** source into **Bronze → Silver** Delta tables in Unity Catalog, and builds the **Gold** layer directly in **Databricks Lakebase** (managed Postgres), where apps and analysts read it. Gold is stored only in Lakebase, so there is no duplicate Delta copy. It has a **batch** path and a **streaming** path, and both share the same Silver and Gold code.
 
 ## CONTENTS
 
@@ -30,26 +30,24 @@ flowchart LR
         OLTP -- "CDC capture job" --> CDC
     end
 
-    subgraph DBX["Databricks: Unity Catalog catalog healthcare"]
+    subgraph DBX["Databricks: Unity Catalog catalog healthcare (Delta)"]
         direction LR
         B[("bronze.*<br/>append-only raw changes")]
         S[("silver.*<br/>cleansed, SCD1 / SCD2")]
-        G[("gold.*<br/>star schema + aggregates")]
         Q[("ops.dq_quarantine")]
         B -- "02_silver<br/>foreachBatch MERGE" --> S
         B -. DQ failures .-> Q
-        S -- "03_gold<br/>CDF-driven keyed recompute" --> G
     end
 
-    subgraph LB["Databricks Lakebase (Postgres)"]
-        PG[("hc_gold.*<br/>tables + views")]
+    subgraph LB["Databricks Lakebase (Postgres): Gold layer"]
+        PG[("hc_gold.*<br/>star schema, aggregates, views")]
     end
 
     OLTP -- "BATCH 01_bronze_batch_jdbc<br/>JDBC watermark on modified_at" --> B
     CDC -- "STREAM 01_bronze_stream_cdc<br/>CDC poll (or Debezium/Kafka)" --> B
-    G -- "04_publish_lakebase<br/>Gold CDF → upsert/delete" --> PG
+    S -- "03_gold<br/>Silver CDF → keyed recompute → upsert" --> PG
     PG --> APPS[Care / billing apps, APIs]
-    G --> BI[Databricks SQL, dashboards, ML]
+    PG --> BI["Databricks SQL (UC database catalog), dashboards"]
 ```
 
 | Component | Technology |
@@ -57,9 +55,9 @@ flowchart LR
 | Source | SQL Server 2016+ / Azure SQL DB / Azure SQL MI with CDC enabled |
 | Batch ingestion | Spark JDBC with an incremental watermark (`modified_at`) |
 | Streaming ingestion | SQL Server CDC table functions polled over JDBC, **or** the Debezium connector feeding Kafka / Event Hubs |
-| Lakehouse storage | Delta Lake tables in Unity Catalog, with Change Data Feed on Silver and Gold |
+| Lakehouse storage | Delta Lake tables in Unity Catalog for Bronze and Silver, with Change Data Feed on Silver |
 | Processing | Structured Streaming + `foreachBatch` + Delta `MERGE` (optional Lakeflow Declarative Pipeline version included) |
-| Serving | Databricks Lakebase (Postgres), OAuth database credentials, psycopg + JDBC bulk load |
+| Gold layer and serving | Databricks Lakebase (Postgres), OAuth database credentials, Postgres `COPY` into staging + `INSERT … ON CONFLICT` |
 | Orchestration | Lakeflow Jobs, defined in a Databricks Asset Bundle (`databricks.yml`) |
 
 ---
@@ -98,7 +96,7 @@ erDiagram
 
 Every table has `modified_at DATETIME2` (UTC). The batch watermark and the change ordering both depend on it.
 
-### Gold (star schema, also published to Lakebase `hc_gold`)
+### Gold (star schema, stored in Lakebase `hc_gold`)
 
 ```mermaid
 erDiagram
@@ -134,8 +132,7 @@ Lakebase adds app-facing views: `vw_patient_current`, `vw_patient_360` and `vw_o
 |---|---|---|---|
 | **Bronze** | append-only Delta | Raw source rows plus `_op` (INSERT/UPDATE/DELETE/UPSERT/SNAPSHOT), `_source_ts`, `_lsn`, `_ingest_ts`, `_ingest_mode`, `_batch_id`. Nothing is ever updated, so it is a full audit trail and replay source. | `01_bronze_*` |
 | **Silver** | Delta + CDF | Cleansing (casing, gender codes, zip, phone), DQ rules with a quarantine table, de-duplication, CDC applied in order. `patients`, `encounters` and `claims` keep SCD2 version history; the other tables hold the latest state (SCD1). Gold reads the current version. | `02_silver`, `CLEANSE_RULES` / `DQ_RULES` in `common/config` |
-| **Gold** | Delta + CDF | Star schema and aggregates as SQL models. Each micro-batch recomputes only the keys that changed and only rewrites rows whose hash changed. | `03_gold`, `common/gold_models` |
-| **Serving** | Lakebase Postgres | Gold CDF → staging → `INSERT … ON CONFLICT` / `DELETE`, in one transaction per table | `04_publish_lakebase`, `sql/lakebase` |
+| **Gold** | Lakebase Postgres tables (`hc_gold`) | Star schema and aggregates as SQL models over Silver, computed in Spark. Each micro-batch recomputes only the keys that changed and writes them to Postgres through staging → `INSERT … ON CONFLICT` / `DELETE`, in one transaction per table. Rows whose `_row_hash` did not change are not rewritten. | `03_gold`, `common/gold_models`, `common/lakebase`, `sql/lakebase` |
 
 ---
 
@@ -144,23 +141,22 @@ Lakebase adds app-facing views: `vw_patient_current`, `vw_patient_360` and `vw_o
 ```mermaid
 flowchart TB
     subgraph BATCH["Batch job: hc-batch-medallion (daily, serverless)"]
-        b0[00_setup] --> b1[01_bronze_batch_jdbc] --> b2["02_silver<br/>availableNow"] --> b3["03_gold<br/>availableNow"] --> b4["04_publish_lakebase<br/>availableNow"]
+        b0[00_setup] --> bd["00_demo_source<br/>seed (demo only)"] --> b1[01_bronze_batch_jdbc] --> b2["02_silver<br/>availableNow"] --> b3["03_gold → Lakebase<br/>availableNow"]
     end
-    subgraph STREAM["Streaming job: hc-streaming-medallion (continuous, job cluster)"]
-        s1["01_bronze_stream_cdc<br/>poll every 15 s"]
-        s2["02_silver<br/>every 30 s"]
-        s3["03_gold<br/>every 30 s"]
-        s4["04_publish_lakebase<br/>every 30 s"]
+    subgraph STREAM["Streaming job: hc-streaming-medallion (every minute, serverless)"]
+        s1["01_bronze_stream_cdc<br/>changes since last run"] --> s2["02_silver<br/>availableNow"] --> s3["03_gold → Lakebase<br/>availableNow"]
     end
 ```
 
 | | Batch | Streaming |
 |---|---|---|
-| Source read | `SELECT … WHERE modified_at >= watermark` | SQL Server CDC (`cdc.fn_cdc_get_all_changes_*`) or Debezium |
+| Source read | `SELECT … WHERE modified_at >= watermark` | SQL Server CDC (`cdc.fn_cdc_get_all_changes_*`), Debezium, or the demo source's Change Data Feed |
 | Sees hard deletes | No | Yes |
-| Silver / Gold / publish | same notebooks, `run_mode=batch` → `trigger(availableNow=True)` | same notebooks, `run_mode=streaming` → `trigger(processingTime='30 seconds')` |
-| Typical latency | hours (schedule) | about 1–2 minutes end to end |
-| Compute | serverless jobs | classic job cluster (serverless only supports `availableNow`) |
+| Silver / Gold | same notebooks, `trigger(availableNow=True)` | same notebooks, `trigger(availableNow=True)` on a one-minute schedule |
+| Typical latency | hours (schedule) | about 1–3 minutes end to end |
+| Compute | serverless jobs | serverless jobs |
+
+Serverless runs Structured Streaming with `availableNow` triggers only, so the streaming job is a one-minute schedule (`max_concurrent_runs: 1` skips a tick while a run is busy). On a workspace with classic compute you can give the tasks a job cluster and set `run_mode = streaming` instead. The three streams then run all the time with 30-second micro-batches, and the CDC poller checks every 15 seconds.
 
 Both modes use the **same checkpoints**, so you can switch between them. Never run the two jobs at the same time.
 
@@ -170,7 +166,7 @@ Both modes use the **same checkpoints**, so you can switch between them. Never r
 
 ```
 lakebase_healthcare/
-├── databricks.yml                         # Asset Bundle: batch job, streaming job, optional DLT pipeline
+├── databricks.yml                         # Asset Bundle: batch, streaming and demo-activity jobs, optional DLT pipeline
 ├── sql/
 │   ├── sqlserver/
 │   │   ├── 01_create_source_schema.sql    # OLTP healthcare schema
@@ -178,25 +174,35 @@ lakebase_healthcare/
 │   │   ├── 03_enable_cdc.sql              # CDC + read-only login for Databricks
 │   │   └── 04_simulate_activity.sql       # proc generating inserts/updates/deletes
 │   └── lakebase/
-│       └── 01_create_gold_schema.sql      # Postgres tables, indexes, views
+│       └── 01_create_gold_schema.sql      # Gold layer: Postgres tables, indexes, views
 └── notebooks/
     ├── common/
     │   ├── config.py                      # widgets, data model, DQ/cleanse rules, Gold specs
     │   ├── medallion_lib.py               # Bronze/Silver/Gold merge functions (SCD1, SCD2, keyed merge)
     │   ├── gold_models.py                 # Gold SQL models
-    │   └── lakebase.py                    # OAuth credential + Postgres upsert
-    ├── 00_setup.py                        # catalog, schemas, tables (CDF on), control tables
+    │   └── lakebase.py                    # OAuth credential + Gold upsert into Postgres
+    ├── 00_setup.py                        # catalog, Bronze/Silver schemas and tables (CDF on), control tables
+    ├── 00_demo_source.py                  # Delta stand-in for SQL Server: seed + simulated activity
     ├── 01_bronze_batch_jdbc.py            # BATCH ingestion
-    ├── 01_bronze_stream_cdc.py            # STREAMING ingestion (CDC poll | Debezium)
+    ├── 01_bronze_stream_cdc.py            # STREAMING ingestion (CDC poll | Debezium | demo change feed)
     ├── 02_silver.py
-    ├── 03_gold.py
-    ├── 04_publish_lakebase.py
+    ├── 03_gold.py                         # Silver -> Gold, written straight into Lakebase
     └── dlt/medallion_declarative_pipeline.py   # optional declarative version
 ```
 
 ---
 
 ## Setup
+
+### Quick start without SQL Server (demo source)
+
+The bundle defaults to `source_system = demo`. `00_demo_source` builds `<catalog>.demo_source.*`, Delta tables with the same columns as the SQL Server `hc` schema and Change Data Feed on, and loads the same synthetic data as `02_seed_data.sql`. The batch job extracts them by watermark, and the streaming job reads their change feed as CDC (`cdc_source = demo_cdf`). Silver and Gold work exactly as with SQL Server.
+
+1. Create the Lakebase instance (step 3 below).
+2. Deploy the bundle (step 4) and run `hc-batch-medallion`.
+3. For changes, run `hc-demo-activity`. Each round adds a patient and encounters, discharges and bills earlier encounters, adjudicates claims, moves a patient (a new SCD2 version) and deletes a diagnosis. Then run or unpause `hc-streaming-medallion`.
+
+Skip steps 1 and 2 below in this mode. To switch to a real SQL Server, set the bundle variables `source_system: sqlserver` and `cdc_source: sqlserver_cdc`.
 
 ### 1. SQL Server source
 
@@ -244,7 +250,7 @@ You have two options:
   databricks bundle validate
   databricks bundle deploy -t dev
   ```
-  Edit `node_type_id` in `databricks.yml` for AWS or GCP.
+  Set your workspace `host` and `catalog` under `targets.dev` in `databricks.yml`. On a Default Storage workspace, create new catalogs in Catalog Explorer, or use the built-in `workspace` catalog.
 - **Option B: Git folder.** In the workspace, go to **Workspace → Create → Git folder**, paste this repository URL, then open `lakebase_healthcare/notebooks` and run the notebooks directly.
 
 ---
@@ -257,20 +263,20 @@ Run the job `hc-batch-medallion`, or run these notebooks in order with `run_mode
 
 | Step | Notebook | Result |
 |---|---|---|
-| 1 | `00_setup` | catalog `healthcare` with schemas `bronze`, `silver`, `gold`, `ops` |
+| 1 | `00_setup` | catalog `healthcare` with schemas `bronze`, `silver`, `ops` |
 | 2 | `01_bronze_batch_jdbc` | full extract on the first run, incremental after that |
 | 3 | `02_silver` | cleansed Silver, plus 2 rows quarantined from the seed data |
-| 4 | `03_gold` | star schema built |
-| 5 | `04_publish_lakebase` | Postgres `hc_gold` created and loaded, plus a count check |
+| 4 | `03_gold` | Postgres `hc_gold` created and the star schema loaded into it, plus row counts |
 
 ### Continuous (streaming)
 
-1. Unpause `hc-streaming-medallion`. It starts with `start_from = latest`, so the CDC poller begins right after the initial load.
-2. In SQL Server, generate traffic:
+1. Run `hc-streaming-medallion` once, or unpause its schedule. It starts with `start_from = latest`, so it picks up changes made after its first run.
+2. Generate traffic. With SQL Server:
    ```sql
    EXEC hc.usp_simulate_activity @new_encounters = 10;
    ```
-3. After about a minute the changes appear in Bronze, Silver, Gold and then Lakebase.
+   With the demo source, run the job `hc-demo-activity`, or unpause its five-minute schedule.
+3. After one to three minutes the changes appear in Bronze, Silver, and then Gold in Lakebase.
 
 To use **Debezium/Kafka** instead of polling, set the job parameter `cdc_source = kafka_debezium`. The connector settings it expects are listed in `01_bronze_stream_cdc`.
 
@@ -299,17 +305,15 @@ FROM healthcare.silver.encounters WHERE encounter_id = 601 ORDER BY effective_fr
 -- Data quality
 SELECT * FROM healthcare.ops.dq_quarantine;
 
--- Gold
-SELECT * FROM healthcare.gold.agg_readmissions_monthly ORDER BY discharge_month DESC;
-
 -- Pipeline state
 SELECT * FROM healthcare.ops.watermarks;
 SELECT * FROM healthcare.ops.cdc_offsets;
 ```
 
-Lakebase (psql, the Lakebase SQL editor, or any Postgres client):
+Gold, in Lakebase (psql, the Lakebase SQL editor, or any Postgres client):
 
 ```sql
+SELECT * FROM hc_gold.agg_readmissions_monthly ORDER BY discharge_month DESC;
 SELECT * FROM hc_gold.vw_patient_360 ORDER BY lifetime_billed DESC LIMIT 10;
 SELECT * FROM hc_gold.vw_open_inpatients;
 SELECT max(_gold_updated_at) FROM hc_gold.fact_encounter;   -- freshness
@@ -322,7 +326,7 @@ SELECT max(_gold_updated_at) FROM hc_gold.fact_encounter;   -- freshness
 - **Idempotent, replayable.**
   - Bronze is append-only.
   - Silver MERGE applies a change only when it is newer, by `(_source_ts, _lsn)`.
-  - Gold and Lakebase re-derive current state per key instead of replaying events.
+  - Gold re-derives current state per key instead of replaying events.
   - A retried micro-batch therefore never corrupts data.
 - **Ordering.** `_source_ts` is the source `modified_at` in UTC. CDC rows add `_lsn`, the start LSN plus seqval as fixed-width hex, as a tie-breaker. When a batch row and a CDC row have the same timestamp, the CDC row wins.
 - **SCD2 in Silver** (`patients`, `encounters`, `claims`; set by `scd` in `SOURCE_TABLES`).
@@ -336,8 +340,12 @@ SELECT max(_gold_updated_at) FROM hc_gold.fact_encounter;   -- freshness
   - The Silver Change Data Feed says which keys changed. For example, a new diagnosis recomputes only its `fact_encounter` row.
   - Pre-images are included, so moving a claim to another encounter refreshes both encounters.
   - Aggregates are small and are fully recomputed when their inputs change.
-- **Minimal downstream churn.** Gold MERGE updates a row only when its `_row_hash` differs, so the Gold CDF, and therefore the Lakebase writes, contain real changes only.
-- **PHI minimization.** Direct identifiers (phone, email, street address) stay in Silver. Gold and Lakebase hold only what analytics and apps need.
+- **Gold lives only in Lakebase.** There is no Delta copy of Gold, so it is stored once.
+  - Apps read it with millisecond latency; the views in `sql/lakebase` serve common lookups.
+  - Analysts query it from Databricks SQL by registering the Lakebase database in Unity Catalog (Catalog Explorer → Add → Database catalog).
+  - Trade-off: large BI scans and ML feature reads now hit Postgres. Size the Lakebase capacity for that, or add readable secondaries.
+- **Minimal Postgres writes.** The upsert updates a row only when its `_row_hash` differs, so unchanged rows are never rewritten.
+- **PHI minimization.** Direct identifiers (phone, email, street address) stay in Silver. Gold in Lakebase holds only what analytics and apps need.
 
 ---
 
@@ -348,9 +356,9 @@ SELECT max(_gold_updated_at) FROM hc_gold.fact_encounter;   -- freshness
 - Large source tables: add `partitionColumn`, `lowerBound`, `upperBound` and `numPartitions` to the JDBC read in `01_bronze_batch_jdbc`.
 - CDC retention defaults to 3 days. If the stream is down longer than that, run the batch job to catch up, then restart the stream.
 - Hard deletes need CDC. The watermark extract cannot see them.
-- Enable predictive optimization or schedule `OPTIMIZE` for Bronze, Silver and Gold, and set a Bronze retention policy.
+- Enable predictive optimization or schedule `OPTIMIZE` for Bronze and Silver, and set a Bronze retention policy. In Lakebase, watch table bloat and index health on the Gold tables.
 - Add job alerts (on failure, and streaming backlog through the Spark UI or system tables) and Lakebase monitoring.
-- Turn on Lakebase high availability (readable secondaries) for app traffic. Keep the publisher on the read-write endpoint.
+- Turn on Lakebase high availability (readable secondaries) for app traffic. Keep `03_gold` on the read-write endpoint.
 
 ---
 

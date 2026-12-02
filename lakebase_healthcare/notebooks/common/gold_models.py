@@ -1,9 +1,10 @@
 # Databricks notebook source
 # MAGIC %md
 # MAGIC # Gold models (star schema)
-# MAGIC Each model is a plain SQL definition over **Silver**. The Gold job either syncs the whole
-# MAGIC result (`merge_gold(t, df)`) or only the keys touched by a micro-batch
-# MAGIC (`merge_gold(t, df, keys)`) - the definition is the same in both cases.
+# MAGIC Each model is a plain SQL definition over **Silver**, computed in Spark. `03_gold` writes
+# MAGIC the result straight into Lakebase Postgres (`hc_gold`) - either the whole table or only
+# MAGIC the keys touched by a micro-batch. The definition is the same in both cases.
+# MAGIC Gold is not stored in Delta, so models read Silver only (never another Gold table).
 # MAGIC
 # MAGIC ```
 # MAGIC              dim_date   dim_payer   dim_facility   dim_provider   dim_patient (SCD2)
@@ -100,7 +101,7 @@ GOLD_SQL = {
                count_if(CAST(e.discharge_ts AS DATE) = d.full_date) AS discharges,
                count_if(e.encounter_type = 'INPATIENT'
                         AND (e.discharge_ts IS NULL OR CAST(e.discharge_ts AS DATE) > d.full_date)) AS inpatient_census
-        FROM {gold}.dim_date d
+        FROM (SELECT explode(sequence(DATE'2015-01-01', DATE'2035-12-31', INTERVAL 1 DAY)) AS full_date) d
         JOIN {cur_encounters} e
           ON d.full_date >= CAST(e.admit_ts AS DATE)
          AND d.full_date <= coalesce(CAST(e.discharge_ts AS DATE), current_date())
@@ -149,11 +150,4 @@ def build_gold_df(t):
     # {silver}.<table>  -> full Silver table (used for patients: Gold needs every version)
     # {cur_<table>}     -> current rows only (identical to the table for SCD1)
     refs = {f"cur_{s}": current_rows_sql(s) for s in SOURCE_TABLES}
-    return spark.sql(GOLD_SQL[t].format(silver=SILVER, gold=GOLD, **refs))
-
-
-def gold_schema(t):
-    """Schema of the Gold Delta table = model output + bookkeeping columns."""
-    model = build_gold_df(t).schema
-    extra = spark.createDataFrame([], "_row_hash STRING, _gold_updated_at TIMESTAMP").schema
-    return T.StructType(model.fields + extra.fields)
+    return spark.sql(GOLD_SQL[t].format(silver=SILVER, **refs))

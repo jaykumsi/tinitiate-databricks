@@ -3,9 +3,9 @@
 # MAGIC # Config - Healthcare Lakebase Medallion
 # MAGIC Shared settings loaded by every pipeline notebook with `%run ./common/config`.
 # MAGIC
-# MAGIC * Unity Catalog layout: `<catalog>.bronze | silver | gold | ops`
+# MAGIC * Unity Catalog (Delta): `<catalog>.bronze | silver | ops`
 # MAGIC * Source: SQL Server database `HealthcareOLTP`, schema `hc`
-# MAGIC * Target serving store: Databricks **Lakebase** (managed Postgres), schema `hc_gold`
+# MAGIC * Gold layer: Databricks **Lakebase** (managed Postgres), schema `hc_gold` - Gold is stored only here
 # MAGIC
 # MAGIC All values can be overridden by job parameters (widgets of the same name).
 
@@ -18,6 +18,7 @@ dbutils.widgets.text("lakebase_database", "databricks_postgres", "Lakebase datab
 dbutils.widgets.text("lakebase_host", "", "Lakebase host override (optional)")
 dbutils.widgets.text("lakebase_user", "", "Lakebase user override (optional)")
 dbutils.widgets.dropdown("run_mode", "batch", ["batch", "streaming"], "Run mode")
+dbutils.widgets.dropdown("source_system", "sqlserver", ["sqlserver", "demo"], "Source system")
 
 CATALOG = dbutils.widgets.get("catalog")
 SECRET_SCOPE = dbutils.widgets.get("secret_scope")
@@ -26,13 +27,17 @@ LAKEBASE_DATABASE = dbutils.widgets.get("lakebase_database")
 LAKEBASE_HOST_OVERRIDE = dbutils.widgets.get("lakebase_host").strip()
 LAKEBASE_USER_OVERRIDE = dbutils.widgets.get("lakebase_user").strip()
 RUN_MODE = dbutils.widgets.get("run_mode")       # batch -> trigger(availableNow) ; streaming -> processingTime
+# sqlserver = the real SQL Server (JDBC / CDC). demo = Delta tables in <catalog>.demo_source that stand in
+# for SQL Server (seeded and changed by 00_demo_source), so the pipeline runs with no external database.
+SOURCE_SYSTEM = dbutils.widgets.get("source_system")
 
 STREAM_TRIGGER_INTERVAL = "30 seconds"
 SQLSERVER_SCHEMA = "hc"
 LAKEBASE_SCHEMA = "hc_gold"
 LAKEBASE_STAGE_SCHEMA = "hc_gold_stage"
 
-BRONZE, SILVER, GOLD, OPS = (f"{CATALOG}.{s}" for s in ("bronze", "silver", "gold", "ops"))
+BRONZE, SILVER, OPS = (f"{CATALOG}.{s}" for s in ("bronze", "silver", "ops"))
+DEMO_SOURCE = f"{CATALOG}.demo_source"
 CHECKPOINT_ROOT = f"/Volumes/{CATALOG}/ops/checkpoints"
 
 # Keep timestamps in UTC end to end (SQL Server modified_at is SYSUTCDATETIME()).
@@ -168,8 +173,8 @@ DQ_RULES = {
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Gold model (star schema) - see `common/gold_models` for the SQL
-# MAGIC * `pk`: primary key (also the Lakebase primary key)
+# MAGIC ## Gold model (star schema, stored in Lakebase `hc_gold`) - see `common/gold_models` for the SQL
+# MAGIC * `pk`: primary key of the Lakebase table
 # MAGIC * `key_col`: column used for incremental (keyed) recompute
 # MAGIC * `triggers`: Silver table -> column whose changed values identify Gold rows to recompute
 # MAGIC   (a plain name filters Gold on `key_col`; a `(silver_col, gold_col)` pair filters on `gold_col`)

@@ -11,8 +11,9 @@
 # MAGIC     so it cannot write into the `silver`/`gold` schemas used by the notebooks)
 # MAGIC   * Configuration: `hc.catalog = healthcare`
 # MAGIC   * Mode: **Triggered** = batch, **Continuous** = streaming
-# MAGIC * Publish to Lakebase: create *synced tables* from the `gold_*` tables, or point
-# MAGIC   `04_publish_lakebase` at them.
+# MAGIC * Getting Gold into Lakebase: create *synced tables* from the `gold_*` tables.
+# MAGIC   Note that this alternative keeps a Delta copy of Gold in `hc_dlt` as well; the main
+# MAGIC   notebook flow (`03_gold`) stores Gold only in Lakebase.
 # MAGIC
 # MAGIC Newer runtimes call `apply_changes` `create_auto_cdc_flow` - both names work.
 

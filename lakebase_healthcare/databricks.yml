@@ -2,7 +2,7 @@
 #   databricks bundle validate
 #   databricks bundle deploy -t dev
 #   databricks bundle run hc_batch_medallion -t dev
-#   databricks bundle run hc_streaming_medallion -t dev   (or unpause it in the Jobs UI)
+#   databricks bundle run hc_streaming_medallion -t dev   (or unpause its schedule in the Jobs UI)
 bundle:
   name: healthcare-lakebase-medallion
 
@@ -15,21 +15,30 @@ variables:
     default: hc-lakebase
   lakebase_database:
     default: databricks_postgres
-  spark_version:
-    default: 16.4.x-scala2.12
-  node_type_id:
-    description: Worker type for the streaming job cluster (Azure default; AWS e.g. m6gd.large, GCP n2-standard-4)
-    default: Standard_D4ds_v5
+  source_system:
+    description: sqlserver = real SQL Server (JDBC / CDC); demo = Delta stand-in built by 00_demo_source
+    default: demo
+  cdc_source:
+    description: Streaming change source - sqlserver_cdc, kafka_debezium or demo_cdf
+    default: demo_cdf
 
 targets:
   dev:
     mode: development
     default: true
+    workspace:
+      host: https://dbc-f7063496-436c.cloud.databricks.com
+    variables:
+      # Default Storage workspace: new catalogs can only be created in the UI, so dev uses the
+      # built-in "workspace" catalog. Create a "healthcare" catalog in Catalog Explorer and drop
+      # this line to use it instead.
+      catalog: workspace
 
 resources:
   jobs:
     # ------------------------------------------------------------------
-    # BATCH: JDBC watermark extract, then every layer with trigger(availableNow)
+    # BATCH: JDBC watermark extract, then Silver and Gold (Gold written straight to Lakebase)
+    # with trigger(availableNow)
     # Runs on serverless jobs compute. Scheduled daily at 02:00 UTC (paused by default).
     # ------------------------------------------------------------------
     hc_batch_medallion:
@@ -45,31 +54,40 @@ resources:
         - { name: lakebase_instance, default: "${var.lakebase_instance}" }
         - { name: lakebase_database, default: "${var.lakebase_database}" }
         - { name: run_mode, default: batch }
+        - { name: source_system, default: "${var.source_system}" }
       tasks:
         - task_key: setup
           notebook_task: { notebook_path: ./notebooks/00_setup.py }
-        - task_key: bronze_batch_jdbc
+        - task_key: demo_source_seed      # no-op unless source_system = demo; seeds only once
           depends_on: [{ task_key: setup }]
+          notebook_task:
+            notebook_path: ./notebooks/00_demo_source.py
+            base_parameters: { action: seed }
+        - task_key: bronze_batch_jdbc
+          depends_on: [{ task_key: demo_source_seed }]
           notebook_task: { notebook_path: ./notebooks/01_bronze_batch_jdbc.py }
         - task_key: silver
           depends_on: [{ task_key: bronze_batch_jdbc }]
           notebook_task: { notebook_path: ./notebooks/02_silver.py }
-        - task_key: gold
+        - task_key: gold_lakebase
           depends_on: [{ task_key: silver }]
           notebook_task: { notebook_path: ./notebooks/03_gold.py }
-        - task_key: publish_lakebase
-          depends_on: [{ task_key: gold }]
-          notebook_task: { notebook_path: ./notebooks/04_publish_lakebase.py }
 
     # ------------------------------------------------------------------
-    # STREAMING: CDC poller + 3 long-running streams side by side.
-    # Continuous job = restarted automatically if a task stops or fails.
-    # Uses a classic job cluster (serverless supports only availableNow triggers).
+    # STREAMING (near real time) on serverless jobs compute.
+    # Serverless runs Structured Streaming with availableNow triggers only, so the streams run in
+    # run_mode = batch on a one-minute schedule: each run picks up every change since the last one
+    # (CDC / change feed -> Bronze -> Silver -> Gold in Lakebase) and ends. max_concurrent_runs = 1
+    # skips a tick while a run is still busy. Typical source-to-Lakebase delay: 1-3 minutes.
+    # On a workspace with classic compute you can instead give the tasks a job cluster and set
+    # run_mode = streaming to keep the three streams running (30-second micro-batches).
     # Run the batch job once first (initial load), then unpause this one.
     # ------------------------------------------------------------------
     hc_streaming_medallion:
       name: hc-streaming-medallion
-      continuous:
+      schedule:
+        quartz_cron_expression: "0 * * * * ?"
+        timezone_id: UTC
         pause_status: PAUSED
       max_concurrent_runs: 1
       parameters:
@@ -77,32 +95,42 @@ resources:
         - { name: secret_scope, default: "${var.secret_scope}" }
         - { name: lakebase_instance, default: "${var.lakebase_instance}" }
         - { name: lakebase_database, default: "${var.lakebase_database}" }
-        - { name: run_mode, default: streaming }
-        - { name: cdc_source, default: sqlserver_cdc }
+        - { name: run_mode, default: batch }
+        - { name: source_system, default: "${var.source_system}" }
+        - { name: cdc_source, default: "${var.cdc_source}" }
         - { name: start_from, default: latest }
         - { name: init_schema, default: "no" }
-      job_clusters:
-        - job_cluster_key: streaming
-          new_cluster:
-            spark_version: ${var.spark_version}
-            node_type_id: ${var.node_type_id}
-            num_workers: 2
-            data_security_mode: SINGLE_USER
-            spark_conf:
-              spark.sql.shuffle.partitions: "16"
       tasks:
         - task_key: bronze_cdc
-          job_cluster_key: streaming
           notebook_task: { notebook_path: ./notebooks/01_bronze_stream_cdc.py }
         - task_key: silver
-          job_cluster_key: streaming
+          depends_on: [{ task_key: bronze_cdc }]
           notebook_task: { notebook_path: ./notebooks/02_silver.py }
-        - task_key: gold
-          job_cluster_key: streaming
+        - task_key: gold_lakebase
+          depends_on: [{ task_key: silver }]
           notebook_task: { notebook_path: ./notebooks/03_gold.py }
-        - task_key: publish_lakebase
-          job_cluster_key: streaming
-          notebook_task: { notebook_path: ./notebooks/04_publish_lakebase.py }
+
+    # ------------------------------------------------------------------
+    # DEMO ACTIVITY: changes the demo_source tables (new patients, encounters, discharges,
+    # claim adjudication, an address change, a deleted diagnosis) so you can watch them flow
+    # to Lakebase. Run it on demand, or unpause the schedule (every 5 minutes).
+    # ------------------------------------------------------------------
+    hc_demo_activity:
+      name: hc-demo-activity
+      schedule:
+        quartz_cron_expression: "0 0/5 * * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      max_concurrent_runs: 1
+      parameters:
+        - { name: catalog, default: "${var.catalog}" }
+        - { name: source_system, default: demo }
+        - { name: action, default: simulate }
+        - { name: rounds, default: "1" }
+        - { name: new_encounters, default: "5" }
+      tasks:
+        - task_key: simulate
+          notebook_task: { notebook_path: ./notebooks/00_demo_source.py }
 
   pipelines:
     # Optional declarative alternative for Silver/Gold (see notebooks/dlt/)

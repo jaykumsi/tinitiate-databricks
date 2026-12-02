@@ -1,9 +1,10 @@
 -- =====================================================================
--- Lakebase (Databricks managed Postgres) - serving layer for Gold
+-- Lakebase (Databricks managed Postgres) - the GOLD LAYER
 -- ---------------------------------------------------------------------
--- Run once (04_publish_lakebase runs it automatically when
--- init_schema = yes). Column names/types mirror the Gold Delta tables
--- (minus the internal _row_hash column).
+-- Gold is stored only here (no Delta copy). 03_gold runs this script
+-- automatically when init_schema = yes; it is safe to re-run.
+-- Column names/types mirror the Gold models in notebooks/common/gold_models.py.
+-- _row_hash lets 03_gold skip rows whose content did not change.
 --
 -- Identities: the instance creator can run this as-is. To let a job's
 -- service principal publish, create its Postgres role first, e.g.:
@@ -21,24 +22,28 @@ CREATE TABLE IF NOT EXISTS hc_gold.dim_date (
     full_date         DATE NOT NULL,
     year              INTEGER, quarter INTEGER, month INTEGER, month_name TEXT,
     day_of_month      INTEGER, day_of_week INTEGER, day_name TEXT, is_weekend BOOLEAN,
+    _row_hash         TEXT,
     _gold_updated_at  TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS hc_gold.dim_payer (
     payer_id          INTEGER PRIMARY KEY,
     payer_name        TEXT, payer_type TEXT,
+    _row_hash         TEXT,
     _gold_updated_at  TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS hc_gold.dim_facility (
     facility_id       INTEGER PRIMARY KEY,
     facility_name     TEXT, facility_type TEXT, city TEXT, state TEXT, bed_count INTEGER,
+    _row_hash         TEXT,
     _gold_updated_at  TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS hc_gold.dim_provider (
     provider_id       INTEGER PRIMARY KEY,
     npi               TEXT, provider_name TEXT, specialty TEXT, facility_id INTEGER, is_active BOOLEAN,
+    _row_hash         TEXT,
     _gold_updated_at  TIMESTAMP
 );
 
@@ -49,6 +54,7 @@ CREATE TABLE IF NOT EXISTS hc_gold.dim_patient (          -- SCD Type 2
     date_of_birth     DATE, gender TEXT, city TEXT, state TEXT, zip_code TEXT,
     payer_id          INTEGER, member_id TEXT,
     effective_from    TIMESTAMP, effective_to TIMESTAMP, is_current BOOLEAN,
+    _row_hash         TEXT,
     _gold_updated_at  TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_dim_patient_current ON hc_gold.dim_patient (patient_id) WHERE is_current;
@@ -64,6 +70,7 @@ CREATE TABLE IF NOT EXISTS hc_gold.fact_encounter (
     length_of_stay_days   INTEGER,
     diagnosis_count       BIGINT, primary_icd10_code TEXT, procedure_count BIGINT,
     total_billed_amount   NUMERIC(14,2), total_paid_amount NUMERIC(14,2),
+    _row_hash             TEXT,
     _gold_updated_at      TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_fact_encounter_patient ON hc_gold.fact_encounter (patient_id, admit_ts DESC);
@@ -75,6 +82,7 @@ CREATE TABLE IF NOT EXISTS hc_gold.fact_claim (
     billed_amount       NUMERIC(12,2), allowed_amount NUMERIC(12,2), paid_amount NUMERIC(12,2),
     submitted_date      DATE, paid_date DATE, submitted_date_key INTEGER, paid_date_key INTEGER,
     days_to_payment     INTEGER, is_denied BOOLEAN, denial_reason TEXT,
+    _row_hash           TEXT,
     _gold_updated_at    TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_fact_claim_patient ON hc_gold.fact_claim (patient_id);
@@ -84,6 +92,7 @@ CREATE TABLE IF NOT EXISTS hc_gold.fact_lab_result (
     encounter_id      INTEGER, patient_id INTEGER, loinc_code TEXT, test_name TEXT,
     result_value      NUMERIC(10,2), unit TEXT, ref_low NUMERIC(10,2), ref_high NUMERIC(10,2),
     abnormal_flag     TEXT, result_ts TIMESTAMP, result_date_key INTEGER,
+    _row_hash         TEXT,
     _gold_updated_at  TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_fact_lab_patient ON hc_gold.fact_lab_result (patient_id, result_ts DESC);
@@ -92,6 +101,7 @@ CREATE TABLE IF NOT EXISTS hc_gold.fact_prescription (
     prescription_id   INTEGER PRIMARY KEY,
     encounter_id      INTEGER, patient_id INTEGER, ndc_code TEXT, drug_name TEXT,
     dose              TEXT, frequency TEXT, start_date DATE, end_date DATE, days_supply INTEGER,
+    _row_hash         TEXT,
     _gold_updated_at  TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_fact_rx_patient ON hc_gold.fact_prescription (patient_id);
@@ -100,6 +110,7 @@ CREATE INDEX IF NOT EXISTS ix_fact_rx_patient ON hc_gold.fact_prescription (pati
 CREATE TABLE IF NOT EXISTS hc_gold.agg_daily_census (
     census_date       DATE, facility_id INTEGER,
     admissions        BIGINT, discharges BIGINT, inpatient_census BIGINT,
+    _row_hash         TEXT,
     _gold_updated_at  TIMESTAMP,
     PRIMARY KEY (census_date, facility_id)
 );
@@ -107,6 +118,7 @@ CREATE TABLE IF NOT EXISTS hc_gold.agg_daily_census (
 CREATE TABLE IF NOT EXISTS hc_gold.agg_readmissions_monthly (
     discharge_month   DATE, facility_id INTEGER,
     index_discharges  BIGINT, readmissions_30d BIGINT, readmission_rate DOUBLE PRECISION,
+    _row_hash         TEXT,
     _gold_updated_at  TIMESTAMP,
     PRIMARY KEY (discharge_month, facility_id)
 );
@@ -116,9 +128,24 @@ CREATE TABLE IF NOT EXISTS hc_gold.agg_payer_claims_monthly (
     claim_count           BIGINT,
     total_billed_amount   NUMERIC(16,2), total_allowed_amount NUMERIC(16,2), total_paid_amount NUMERIC(16,2),
     denied_count          BIGINT, denial_rate DOUBLE PRECISION, avg_days_to_payment DOUBLE PRECISION,
+    _row_hash             TEXT,
     _gold_updated_at      TIMESTAMP,
     PRIMARY KEY (payer_id, claim_month)
 );
+
+-- ---------- Upgrade: tables created before Gold moved to Lakebase lack _row_hash ----------
+ALTER TABLE hc_gold.dim_date ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.dim_payer ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.dim_facility ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.dim_provider ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.dim_patient ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.fact_encounter ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.fact_claim ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.fact_lab_result ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.fact_prescription ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.agg_daily_census ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.agg_readmissions_monthly ADD COLUMN IF NOT EXISTS _row_hash TEXT;
+ALTER TABLE hc_gold.agg_payer_claims_monthly ADD COLUMN IF NOT EXISTS _row_hash TEXT;
 
 -- ---------- App-facing views (low-latency lookups for care / billing apps) ----------
 CREATE OR REPLACE VIEW hc_gold.vw_patient_current AS

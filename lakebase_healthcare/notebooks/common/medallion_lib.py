@@ -1,7 +1,7 @@
 # Databricks notebook source
 # MAGIC %md
 # MAGIC # Medallion library
-# MAGIC Reusable functions for Bronze / Silver / Gold. Load **after** config:
+# MAGIC Reusable functions for Bronze / Silver, and the Gold row hash. Load **after** config:
 # MAGIC ```
 # MAGIC %run ./common/config
 # MAGIC %run ./common/medallion_lib
@@ -20,9 +20,24 @@ BRONZE_META_COLS = [f.name for f in spark.createDataFrame([], BRONZE_META_SCHEMA
 FIRST_VERSION_TS = "1900-01-01 00:00:00"   # effective_from of the first SCD2 version of a key
 
 
+def try_persist(df: DataFrame) -> DataFrame:
+    """Cache where the compute allows it. Serverless compute does not support caching, so there
+    the DataFrame is simply recomputed (every write in this project is idempotent)."""
+    try:
+        return df.persist()
+    except Exception:
+        return df
+
+
+def try_unpersist(df: DataFrame):
+    try:
+        df.unpersist()
+    except Exception:
+        pass
+
+
 def bronze_table(t):  return f"{BRONZE}.{t}"
 def silver_table(t):  return f"{SILVER}.{t}"
-def gold_table(t):    return f"{GOLD}.{t}"
 
 
 def source_schema(t) -> T.StructType:
@@ -215,7 +230,7 @@ def apply_scd2(t, changes: DataFrame):
 
 
 def process_silver_batch(t, batch_df: DataFrame):
-    batch_df = batch_df.persist()
+    batch_df = try_persist(batch_df)
     try:
         good, bad = split_dq(t, cleanse(t, batch_df))
         if not bad.isEmpty():
@@ -225,56 +240,15 @@ def process_silver_batch(t, batch_df: DataFrame):
         else:
             apply_scd1(t, good)
     finally:
-        batch_df.unpersist()
+        try_unpersist(batch_df)
 
 # COMMAND ----------
 
-# MAGIC %md ## Gold helper: hash-compare MERGE (full or keyed)
+# MAGIC %md ## Gold helper: row hash (Gold itself is stored in Lakebase - see `common/lakebase`)
 
 # COMMAND ----------
 
 def with_row_hash(df: DataFrame, pk) -> DataFrame:
+    """Hash of every non-key column. Lakebase updates a Gold row only when this hash changes."""
     payload = [c for c in df.columns if c not in pk]
     return df.withColumn("_row_hash", F.sha2(F.to_json(F.struct(*payload)), 256))
-
-
-def merge_gold(t, df: DataFrame, keys: DataFrame = None, key_col=None):
-    """
-    keys is None -> full sync: insert/update changed rows, delete rows no longer produced.
-    keys given   -> keyed sync: only rows whose key_col (default spec key_col) is in `keys`
-                    are touched (incremental).
-    Updates fire only when the row hash differs, so the Gold Change Data Feed contains
-    real changes only (this is what drives the Lakebase publisher).
-    """
-    spec = GOLD_TABLES[t]
-    pk = spec["pk"]
-    cond = " AND ".join(f"t.{c} <=> s.{c}" for c in pk)
-    df = with_row_hash(df, pk)
-    cols = df.columns
-    values = {c: f"s.{c}" for c in cols}
-    values["_gold_updated_at"] = "current_timestamp()"
-    target = DeltaTable.forName(spark, gold_table(t)).alias("t")
-
-    if keys is None:
-        (target.merge(df.alias("s"), cond)
-         .whenMatchedUpdate(condition="t._row_hash <> s._row_hash", set=values)
-         .whenNotMatchedInsert(values=values)
-         .whenNotMatchedBySourceDelete()
-         .execute())
-        return
-
-    key_col = key_col or spec["key_col"]
-    src = df.join(keys, key_col, "left_semi").withColumn("_deleted", F.lit(False))
-    staged = src
-    if key_col == spec["key_col"]:
-        # Deletes only on the table's own key. A secondary trigger column (e.g. patient_id on
-        # fact_encounter) only upserts: a row that moved to another patient must not be dropped.
-        gone = (spark.table(gold_table(t)).join(keys, key_col, "left_semi")
-                     .select(*pk).join(src.select(*pk), pk, "left_anti")
-                     .withColumn("_deleted", F.lit(True)))
-        staged = src.unionByName(gone, allowMissingColumns=True)
-    (target.merge(staged.alias("s"), cond)
-     .whenMatchedDelete(condition="s._deleted")
-     .whenMatchedUpdate(condition="NOT s._deleted AND t._row_hash <> s._row_hash", set=values)
-     .whenNotMatchedInsert(condition="NOT s._deleted", values=values)
-     .execute())

@@ -206,9 +206,9 @@
       <div class="eyebrow"><svg class="ic"><use href="#i-heart"/></svg>Enterprise Data Engineering · Healthcare</div>
       <h1>Healthcare Data Platform: <span class="grad">Medallion Architecture</span> on Databricks Lakebase</h1>
       <p class="lede">A healthcare data model ingested from <strong>SQL Server</strong>, refined through
-        <strong>Bronze → Silver → Gold</strong> Delta tables in Unity Catalog, and served from
-        <strong>Databricks Lakebase</strong> (managed Postgres). One codebase runs as a scheduled
-        <strong>batch</strong> job or a continuous <strong>streaming</strong> job.</p>
+        <strong>Bronze → Silver</strong> Delta tables in Unity Catalog, with the <strong>Gold</strong> layer
+        built directly in <strong>Databricks Lakebase</strong> (managed Postgres), stored once with no Delta copy. One codebase runs as a scheduled
+        <strong>batch</strong> job or a near-real-time <strong>streaming</strong> job.</p>
       <div class="flow">
         <span class="node" style="--n:#9ca3af"><svg class="ic"><use href="#i-db"/></svg>SQL Server</span>
         <svg class="ic arrow"><use href="#i-arrow"/></svg>
@@ -216,9 +216,7 @@
         <svg class="ic arrow"><use href="#i-arrow"/></svg>
         <span class="node" style="--n:#c0c6d0"><svg class="ic"><use href="#i-layers"/></svg>Silver</span>
         <svg class="ic arrow"><use href="#i-arrow"/></svg>
-        <span class="node" style="--n:#e0b43a"><svg class="ic"><use href="#i-layers"/></svg>Gold</span>
-        <svg class="ic arrow"><use href="#i-arrow"/></svg>
-        <span class="node" style="--n:#6aa1d8"><svg class="ic"><use href="#i-db"/></svg>Lakebase Postgres</span>
+        <span class="node" style="--n:#e0b43a"><svg class="ic"><use href="#i-db"/></svg>Gold in Lakebase Postgres</span>
       </div>
       <div class="badges">
         <span><svg class="ic"><use href="#i-clock"/></svg>Batch · JDBC watermark</span>
@@ -249,10 +247,10 @@
   <!-- ============ ARCHITECTURE ============ -->
   <section id="architecture">
     <h2><span class="h2ic"><svg class="ic"><use href="#i-arch"/></svg></span>Architecture</h2>
-    <p class="sub">Every change in the source system flows left to right. Silver and Gold use Delta Change Data Feed, so each step only processes what changed.</p>
+    <p class="sub">Every change in the source system flows left to right. Silver's Delta Change Data Feed tells the Gold step which keys changed, and Gold is written straight into Lakebase Postgres.</p>
     <div class="card diagram">
       <svg viewBox="0 0 1000 330" role="img" aria-labelledby="archTitle">
-        <title id="archTitle">SQL Server feeds Bronze by batch and CDC streaming; Bronze to Silver to Gold in Databricks; Gold published to Lakebase Postgres</title>
+        <title id="archTitle">SQL Server feeds Bronze by batch and CDC streaming; Bronze to Silver in Databricks; Gold built directly in Lakebase Postgres</title>
         <defs>
           <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
@@ -262,10 +260,10 @@
         <!-- zones -->
         <rect x="10" y="20" width="200" height="230" rx="12" fill="none" stroke="var(--line)" stroke-width="1.5"/>
         <text x="110" y="42" text-anchor="middle" font-size="13" font-weight="600" class="muted">SQL Server · HealthcareOLTP</text>
-        <rect x="245" y="20" width="545" height="290" rx="12" fill="none" stroke="var(--line)" stroke-width="1.5"/>
-        <text x="517" y="42" text-anchor="middle" font-size="13" font-weight="600" class="muted">Databricks · Unity Catalog <tspan font-family="ui-monospace,Consolas,monospace">healthcare</tspan></text>
-        <rect x="815" y="20" width="175" height="290" rx="12" fill="none" stroke="var(--line)" stroke-width="1.5"/>
-        <text x="902" y="42" text-anchor="middle" font-size="13" font-weight="600" class="muted">Lakebase · Postgres</text>
+        <rect x="245" y="20" width="360" height="290" rx="12" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+        <text x="425" y="42" text-anchor="middle" font-size="13" font-weight="600" class="muted">Databricks · Unity Catalog <tspan font-family="ui-monospace,Consolas,monospace">healthcare</tspan></text>
+        <rect x="655" y="20" width="335" height="290" rx="12" fill="none" stroke="var(--pg)" stroke-width="1.5"/>
+        <text x="822" y="42" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--pg)">Lakebase · Postgres · Gold layer</text>
 
         <!-- source -->
         <rect x="30" y="66" width="160" height="62" rx="8" fill="var(--surface)" stroke="var(--src)" stroke-width="2"/>
@@ -285,24 +283,20 @@
         <text x="525" y="143" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--silver)">Silver</text>
         <text x="525" y="163" text-anchor="middle" font-size="11.5" class="muted">clean · SCD1 / SCD2</text>
 
-        <rect x="645" y="110" width="130" height="80" rx="10" fill="var(--surface)" stroke="var(--gold)" stroke-width="2.5"/>
-        <text x="710" y="143" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--gold)">Gold</text>
-        <text x="710" y="163" text-anchor="middle" font-size="11.5" class="muted">star schema + aggs</text>
 
         <rect x="455" y="240" width="140" height="48" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="5 4"/>
         <text x="525" y="269" text-anchor="middle" font-size="12" class="muted">ops.dq_quarantine</text>
 
-        <rect x="645" y="240" width="130" height="48" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/>
-        <text x="710" y="262" text-anchor="middle" font-size="12">Databricks SQL</text>
-        <text x="710" y="278" text-anchor="middle" font-size="11" class="muted">BI · dashboards · ML</text>
-
-        <!-- lakebase -->
-        <rect x="830" y="110" width="145" height="80" rx="10" fill="var(--surface)" stroke="var(--pg)" stroke-width="2.5"/>
-        <text x="902" y="143" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--pg)">hc_gold</text>
-        <text x="902" y="163" text-anchor="middle" font-size="11.5" class="muted">tables · indexes · views</text>
-        <rect x="830" y="240" width="145" height="48" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/>
-        <text x="902" y="262" text-anchor="middle" font-size="12">Care &amp; billing apps</text>
-        <text x="902" y="278" text-anchor="middle" font-size="11" class="muted">low-latency lookups</text>
+        <!-- lakebase: the Gold layer -->
+        <rect x="670" y="110" width="145" height="80" rx="10" fill="var(--surface)" stroke="var(--gold)" stroke-width="2.5"/>
+        <text x="742" y="143" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--gold)">Gold · hc_gold</text>
+        <text x="742" y="163" text-anchor="middle" font-size="11.5" class="muted">star schema + aggs</text>
+        <rect x="835" y="110" width="140" height="80" rx="10" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/>
+        <text x="905" y="143" text-anchor="middle" font-size="12">Care &amp; billing apps</text>
+        <text x="905" y="161" text-anchor="middle" font-size="11" class="muted">low-latency lookups</text>
+        <rect x="670" y="240" width="145" height="48" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/>
+        <text x="742" y="262" text-anchor="middle" font-size="12">Databricks SQL</text>
+        <text x="742" y="278" text-anchor="middle" font-size="11" class="muted">via UC database catalog</text>
 
         <!-- flows -->
         <path d="M190,97 C228,97 228,135 263,135" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr)"/>
@@ -312,15 +306,13 @@
 
         <line x1="405" y1="150" x2="453" y2="150" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
         <text x="430" y="140" text-anchor="middle" font-size="10.5" class="muted">MERGE</text>
-        <line x1="595" y1="150" x2="643" y2="150" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
-        <text x="619" y="140" text-anchor="middle" font-size="10.5" class="muted">CDF</text>
-        <line x1="775" y1="150" x2="828" y2="150" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
-        <text x="801" y="140" text-anchor="middle" font-size="10.5" class="muted">upsert</text>
+        <line x1="595" y1="150" x2="668" y2="150" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="630" y="140" text-anchor="middle" font-size="10.5" class="muted">upsert</text>
+        <line x1="815" y1="150" x2="833" y2="150" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
 
         <line x1="525" y1="190" x2="525" y2="238" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arr)"/>
         <text x="533" y="219" font-size="10.5" class="muted">DQ failures</text>
-        <line x1="710" y1="190" x2="710" y2="238" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr)"/>
-        <line x1="902" y1="190" x2="902" y2="238" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr)"/>
+        <line x1="742" y1="190" x2="742" y2="238" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr)"/>
       </svg>
       <div class="legend">
         <span style="--c: var(--accent)">Batch: JDBC extract on <code>modified_at</code> watermark</span>
@@ -341,8 +333,7 @@
           <tr><td style="color:var(--src)">SQL Server</td><td>The live operational row. CDC also writes every change to <code>cdc.*</code> change tables.</td><td>CDC tables keep changes for 3 days</td></tr>
           <tr><td style="color:var(--bronze)">Bronze</td><td>Every change <em>event</em>, appended as it arrives and never changed. It holds the full CDC history for all tables.</td><td><strong>Yes: complete event log</strong></td></tr>
           <tr><td style="color:var(--silver)">Silver</td><td>The <em>result</em> of applying the events in order, cleaned and validated. <code>patients</code>, <code>encounters</code> and <code>claims</code> keep one row per version (SCD2); the other tables keep the latest state (SCD1).</td><td><strong>Versioned history for patients, encounters and claims</strong></td></tr>
-          <tr><td style="color:var(--gold)">Gold</td><td>Business-ready star schema built from the <em>current</em> Silver versions. Facts point to the patient version that was valid at the time of the visit.</td><td>Point in time through <code>dim_patient</code></td></tr>
-          <tr><td style="color:var(--pg)">Lakebase</td><td>A copy of Gold in Postgres, kept in sync with upserts and deletes.</td><td>Same as Gold</td></tr>
+          <tr><td style="color:var(--gold)">Gold (Lakebase)</td><td>Business-ready star schema built from the <em>current</em> Silver versions and stored only in Lakebase Postgres (<code>hc_gold</code>). Facts point to the patient version that was valid at the time of the visit.</td><td>Point in time through <code>dim_patient</code></td></tr>
         </tbody>
       </table>
     </div>
@@ -428,11 +419,11 @@
       <!-- STEP 4 -->
       <div class="jstep" style="--c: var(--gold)">
         <div class="jnum">4</div>
-        <h3>Gold: rebuild only what the change affects</h3>
-        <p><code>03_gold</code> reads Silver's <strong>Change Data Feed</strong>, sees that <code>patient_id 17</code> changed, and recomputes only the Gold rows for that patient. Gold models read only the <em>current</em> version of SCD2 tables (<code>WHERE is_current</code>), so <code>fact_claim</code> shows a claim's latest status while its history stays in Silver. Each patient version becomes a row in <code>dim_patient</code> with its own surrogate key. Each visit points to the version that was valid on its <code>admit_ts</code>, so old visits keep the Plano address and new ones get Frisco.</p>
+        <h3>Gold in Lakebase: rebuild only what the change affects</h3>
+        <p><code>03_gold</code> reads Silver's <strong>Change Data Feed</strong>, sees that <code>patient_id 17</code> changed, recomputes only the Gold rows for that patient in Spark, and writes them straight into Lakebase Postgres. Gold models read only the <em>current</em> version of SCD2 tables (<code>WHERE is_current</code>), so <code>fact_claim</code> shows a claim's latest status while its history stays in Silver. Each patient version becomes a row in <code>dim_patient</code> with its own surrogate key. Each visit points to the version that was valid on its <code>admit_ts</code>, so old visits keep the Plano address and new ones get Frisco.</p>
         <div class="two">
           <div class="mini-wrap" style="--c: var(--gold)">
-            <div class="mini-cap">gold.dim_patient</div>
+            <div class="mini-cap">hc_gold.dim_patient</div>
             <table class="mini">
               <thead><tr><th class="meta">patient_sk</th><th>patient_id</th><th>city</th><th>effective_from</th><th>is_current</th></tr></thead>
               <tbody>
@@ -442,7 +433,7 @@
             </table>
           </div>
           <div class="mini-wrap" style="--c: var(--gold)">
-            <div class="mini-cap">gold.fact_encounter</div>
+            <div class="mini-cap">hc_gold.fact_encounter</div>
             <table class="mini">
               <thead><tr><th>encounter_id</th><th>admit_ts</th><th class="meta">patient_sk</th><th>diagnosis_count</th><th>total_billed</th></tr></thead>
               <tbody>
@@ -452,17 +443,11 @@
             </table>
           </div>
         </div>
-        <p class="note">Gold rewrites a row only when its hash changes, so Gold's own change feed lists real changes only. Aggregates such as daily census, readmissions and payer claims are small, so they are fully recalculated.</p>
-      </div>
-
-      <!-- STEP 5 -->
-      <div class="jstep" style="--c: var(--pg)">
-        <div class="jnum">5</div>
-        <h3>Lakebase: publish to Postgres for apps</h3>
-        <p><code>04_publish_lakebase</code> reads Gold's change feed, finds the changed keys (two <code>dim_patient</code> rows plus any affected facts), and applies them to Postgres in one transaction per table.</p>
-<pre><code>INSERT INTO hc_gold.dim_patient (...) SELECT ... FROM hc_gold_stage.dim_patient
-ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUDED.is_current, ...;</code></pre>
-        <p class="note">Apps then read <code>hc_gold.vw_patient_current</code>, which returns Frisco, with millisecond lookups. In streaming mode, the whole path from step 1 to step 5 takes about 1–2 minutes.</p>
+        <p>The recomputed rows are bulk-loaded into staging, then applied in one transaction per table. A row is rewritten only when its <code>_row_hash</code> changed.</p>
+<pre><code>INSERT INTO hc_gold.dim_patient AS t (...) SELECT ... FROM hc_gold_stage.dim_patient
+ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUDED.is_current, ...
+WHERE t._row_hash IS DISTINCT FROM EXCLUDED._row_hash;</code></pre>
+        <p class="note">Apps then read <code>hc_gold.vw_patient_current</code>, which returns Frisco, with millisecond lookups. Aggregates such as daily census, readmissions and payer claims are small, so they are fully recalculated. In streaming mode, the whole path from step 1 to step 4 takes about 1–2 minutes.</p>
       </div>
     </div>
 
@@ -475,8 +460,7 @@ ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUD
           <tr><td style="color:var(--src);font-weight:600">SQL Server</td><td>CDC records <code>__$operation = 1</code> (delete) with the row's last values.</td></tr>
           <tr><td style="color:var(--bronze);font-weight:600">Bronze</td><td>A new row is appended with <code>_op = DELETE</code>. The earlier rows for 10216 stay, so the full trail is kept. <em>Batch-only ingestion cannot see deletes; only CDC can.</em></td></tr>
           <tr><td style="color:var(--silver);font-weight:600">Silver</td><td>SCD1 <code>MERGE … WHEN MATCHED AND _op = 'DELETE' THEN DELETE</code>: diagnosis 10216 is removed from <code>silver.diagnoses</code>.</td></tr>
-          <tr><td style="color:var(--gold);font-weight:600">Gold</td><td>The change feed shows that encounter 216 was affected, so its <code>fact_encounter</code> row is recomputed with <code>diagnosis_count</code> going from <strong>2 to 1</strong>.</td></tr>
-          <tr><td style="color:var(--pg);font-weight:600">Lakebase</td><td>The <code>fact_encounter</code> row for 216 is upserted with the new count.</td></tr>
+          <tr><td style="color:var(--gold);font-weight:600">Gold (Lakebase)</td><td>The change feed shows that encounter 216 was affected, so its <code>hc_gold.fact_encounter</code> row is recomputed and upserted with <code>diagnosis_count</code> going from <strong>2 to 1</strong>.</td></tr>
         </tbody>
       </table>
     </div>
@@ -498,14 +482,9 @@ ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUD
         <div class="file">02_silver · CLEANSE_RULES / DQ_RULES</div>
       </div>
       <div class="card layer" style="--c: var(--gold)">
-        <h3>Gold</h3>
-        <p>Star schema and aggregates defined as SQL. Each run recomputes only the keys that changed and rewrites a row only when its hash differs.</p>
-        <div class="file">03_gold · common/gold_models</div>
-      </div>
-      <div class="card layer" style="--c: var(--pg)">
-        <h3>Lakebase</h3>
-        <p>The Gold Change Data Feed is bulk-loaded into staging tables, then applied with <code>INSERT … ON CONFLICT</code> and <code>DELETE</code>, in one transaction per table. Login uses a short-lived OAuth token.</p>
-        <div class="file">04_publish_lakebase · sql/lakebase</div>
+        <h3>Gold · in Lakebase</h3>
+        <p>Star schema and aggregates defined as SQL over Silver and stored only in Lakebase Postgres. Each run recomputes only the keys that changed, stages them, and applies <code>INSERT … ON CONFLICT</code> and <code>DELETE</code> in one transaction per table. Login uses a short-lived OAuth token.</p>
+        <div class="file">03_gold · common/gold_models · sql/lakebase</div>
       </div>
     </div>
   </section>
@@ -513,17 +492,17 @@ ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUD
   <!-- ============ MODES ============ -->
   <section id="modes">
     <h2><span class="h2ic"><svg class="ic"><use href="#i-bolt"/></svg></span>Batch vs streaming</h2>
-    <p class="sub">Silver, Gold and the publisher are the same notebooks in both jobs. Only the trigger changes.</p>
+    <p class="sub">Silver and Gold are the same notebooks in both jobs. Only the trigger changes.</p>
     <div class="card table-card">
       <table>
         <thead><tr><th></th><th>Batch · <code>hc-batch-medallion</code></th><th>Streaming · <code>hc-streaming-medallion</code></th></tr></thead>
         <tbody>
-          <tr><td><strong>Source read</strong></td><td><code>WHERE modified_at &gt;= watermark</code></td><td>CDC <code>fn_cdc_get_all_changes_*</code> or Debezium</td></tr>
+          <tr><td><strong>Source read</strong></td><td><code>WHERE modified_at &gt;= watermark</code></td><td>CDC <code>fn_cdc_get_all_changes_*</code>, Debezium, or the demo source's change feed</td></tr>
           <tr><td><strong>Hard deletes</strong></td><td>Not visible</td><td>Captured</td></tr>
-          <tr><td><strong>Trigger</strong></td><td><code>run_mode=batch</code> → <code>availableNow</code></td><td><code>run_mode=streaming</code> → every 30 s</td></tr>
-          <tr><td><strong>Schedule</strong></td><td>Daily 02:00 UTC (5 chained tasks)</td><td>Continuous (4 parallel tasks)</td></tr>
-          <tr><td><strong>Latency</strong></td><td>Hours</td><td>About 1–2 minutes end to end</td></tr>
-          <tr><td><strong>Compute</strong></td><td>Serverless jobs</td><td>Classic job cluster</td></tr>
+          <tr><td><strong>Trigger</strong></td><td><code>run_mode=batch</code> → <code>availableNow</code></td><td><code>availableNow</code>, run every minute (classic compute: <code>run_mode=streaming</code>, every 30 s)</td></tr>
+          <tr><td><strong>Schedule</strong></td><td>Daily 02:00 UTC (chained tasks)</td><td>Every minute (3 chained tasks)</td></tr>
+          <tr><td><strong>Latency</strong></td><td>Hours</td><td>About 1–3 minutes end to end</td></tr>
+          <tr><td><strong>Compute</strong></td><td>Serverless jobs</td><td>Serverless jobs</td></tr>
         </tbody>
       </table>
     </div>
@@ -554,7 +533,7 @@ ON CONFLICT (patient_sk) DO UPDATE SET city = EXCLUDED.city, is_current = EXCLUD
         </table>
       </div>
       <div class="card table-card">
-        <h3 style="margin:12px 4px 4px">Gold · star schema (also in Lakebase)</h3>
+        <h3 style="margin:12px 4px 4px">Gold · star schema in Lakebase <code>hc_gold</code></h3>
         <table>
           <thead><tr><th>Table</th><th>Grain / measures</th></tr></thead>
           <tbody>
@@ -614,17 +593,16 @@ ORDER BY lifetime_billed DESC LIMIT 10;</code></pre>
         <li><a href="sql/sqlserver/02_seed_data.sql">sql/sqlserver/02_seed_data.sql</a><span>Synthetic data with deliberately messy values</span></li>
         <li><a href="sql/sqlserver/03_enable_cdc.sql">sql/sqlserver/03_enable_cdc.sql</a><span>CDC and a read-only login</span></li>
         <li><a href="sql/sqlserver/04_simulate_activity.sql">sql/sqlserver/04_simulate_activity.sql</a><span>Procedure that generates inserts, updates and deletes</span></li>
-        <li><a href="sql/lakebase/01_create_gold_schema.sql">sql/lakebase/01_create_gold_schema.sql</a><span>Postgres tables, indexes, views</span></li>
+        <li><a href="sql/lakebase/01_create_gold_schema.sql">sql/lakebase/01_create_gold_schema.sql</a><span>Gold layer: Postgres tables, indexes, views</span></li>
         <li><a href="notebooks/common/config.py">notebooks/common/config.py</a><span>Settings, data model, cleansing and DQ rules, Gold specs</span></li>
-        <li><a href="notebooks/common/medallion_lib.py">notebooks/common/medallion_lib.py</a><span>SCD1, SCD2 and keyed Gold merge functions</span></li>
+        <li><a href="notebooks/common/medallion_lib.py">notebooks/common/medallion_lib.py</a><span>SCD1 and SCD2 merge functions, Gold row hash</span></li>
         <li><a href="notebooks/common/gold_models.py">notebooks/common/gold_models.py</a><span>Gold SQL models</span></li>
-        <li><a href="notebooks/common/lakebase.py">notebooks/common/lakebase.py</a><span>OAuth credential and Postgres upsert</span></li>
-        <li><a href="notebooks/00_setup.py">notebooks/00_setup.py</a><span>Catalog, schemas, tables with CDF enabled</span></li>
+        <li><a href="notebooks/common/lakebase.py">notebooks/common/lakebase.py</a><span>OAuth credential and Gold upsert into Postgres</span></li>
+        <li><a href="notebooks/00_setup.py">notebooks/00_setup.py</a><span>Catalog, Bronze and Silver tables with CDF enabled</span></li>
         <li><a href="notebooks/01_bronze_batch_jdbc.py">notebooks/01_bronze_batch_jdbc.py</a><span>Batch ingestion</span></li>
         <li><a href="notebooks/01_bronze_stream_cdc.py">notebooks/01_bronze_stream_cdc.py</a><span>Streaming ingestion (CDC poll or Debezium)</span></li>
         <li><a href="notebooks/02_silver.py">notebooks/02_silver.py</a><span>Bronze → Silver</span></li>
-        <li><a href="notebooks/03_gold.py">notebooks/03_gold.py</a><span>Silver → Gold</span></li>
-        <li><a href="notebooks/04_publish_lakebase.py">notebooks/04_publish_lakebase.py</a><span>Gold → Lakebase</span></li>
+        <li><a href="notebooks/03_gold.py">notebooks/03_gold.py</a><span>Silver → Gold in Lakebase</span></li>
         <li><a href="notebooks/dlt/medallion_declarative_pipeline.py">notebooks/dlt/medallion_declarative_pipeline.py</a><span>Optional declarative (DLT) version</span></li>
       </ul>
     </div>
