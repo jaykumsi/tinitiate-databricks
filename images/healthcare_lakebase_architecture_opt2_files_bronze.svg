@@ -1,0 +1,267 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title description">
+  <title id="title">Option 2: Bronze in Files, Silver &amp; Gold in Lakebase</title>
+  <desc id="description">Option 2. SQL Server, APIs and flat files are ingested as raw files into Unity Catalog Volumes, partitioned by source and ingest date: this is Bronze. Spark on serverless reads new files with Auto Loader, cleanses and validates them and upserts into the hc_silver schema in Lakebase Postgres, keeping SCD2 history. SQL inside Postgres builds the hc_gold star schema. Lakeflow Jobs orchestrate both steps. Apps and BI read Gold from Postgres.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 Z" fill="#46636c"/>
+    </marker>
+    <style>
+      .bg { fill: #f7f8f6; }
+      .hdr { fill: #1d4b59; }
+      .hdr-o { fill: #c9461f; }
+      .hdr-t { fill: #ffffff; font: 700 17px Arial, Helvetica, sans-serif; letter-spacing: .6px; }
+      .sub-bar { fill: #2b6a7b; }
+      .sub-t { fill: #ffffff; font: 700 12px Arial, Helvetica, sans-serif; letter-spacing: .8px; }
+      .tint-bar { fill: #e3eeee; }
+      .tint-t { fill: #1d4b59; font: 700 12px Arial, Helvetica, sans-serif; letter-spacing: .8px; }
+      .otint-bar { fill: #fbe7df; }
+      .otint-t { fill: #9c3414; font: 700 12px Arial, Helvetica, sans-serif; letter-spacing: .8px; }
+      .panel { fill: #ffffff; stroke: #c9d6d5; stroke-width: 1.5; }
+      .panel-o { fill: #fffaf7; stroke: #e2a98f; stroke-width: 1.5; }
+      .card { fill: #f6f9f8; stroke: #d3dfdd; stroke-width: 1.2; }
+      .card-o { fill: #ffffff; stroke: #ebc8b8; stroke-width: 1.2; }
+      .dash { fill: none; stroke: #2b6a7b; stroke-width: 1.6; stroke-dasharray: 7 5; }
+      .title { fill: #14242b; font: 700 30px Arial, Helvetica, sans-serif; }
+      .subtitle { fill: #536970; font: 15px Arial, Helvetica, sans-serif; }
+      .ct { fill: #14242b; font: 700 14px Arial, Helvetica, sans-serif; }
+      .cs { fill: #536970; font: 12px Arial, Helvetica, sans-serif; }
+      .big { fill: #14242b; font: 700 16px Arial, Helvetica, sans-serif; }
+      .mono { fill: #2b6a7b; font: 700 12px Consolas, 'Courier New', monospace; }
+      .lbl { fill: #46636c; font: 700 11px Arial, Helvetica, sans-serif; }
+      .tile-t { fill: #2f4a52; font: 11.5px Arial, Helvetica, sans-serif; }
+      .gov-l { fill: #c9461f; font: 700 13px Arial, Helvetica, sans-serif; letter-spacing: 1.4px; }
+      .foot { fill: #66757b; font: 12px Arial, Helvetica, sans-serif; letter-spacing: .4px; }
+      .ico { color: #2b6a7b; }
+      .ico-o { color: #c9461f; }
+      .ico-b { color: #336791; }
+      .circ { fill: #dde9ea; }
+      .circ-o { fill: #fbe7df; }
+      .arrow { fill: none; stroke: #46636c; stroke-width: 2.2; marker-end: url(#arrow); }
+      .line { fill: none; stroke: #46636c; stroke-width: 2.2; }
+      .dq { fill: none; stroke: #b98a3a; stroke-width: 1.6; stroke-dasharray: 4 3; }
+    </style>
+
+    <!-- line icons, 24x24 -->
+    <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="i-api" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 16c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13l3 3 3-3"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2.5.5 4 2.4 4 5.5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></symbol>
+    <symbol id="i-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></symbol>
+    <symbol id="i-pie" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.3A9 9 0 0 1 20.7 9H15z"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-10.5 7.5"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 16 10 5 10-5M2 12l10 5 10-5"/></symbol>
+    <symbol id="i-lineage" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 6h4l6 6M7 18h4l6-6"/></symbol>
+    <symbol id="i-mask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.6 9.6 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.8M6.6 6.6C3.9 8.4 2 12 2 12s4 6 10 6a9.6 9.6 0 0 0 4.4-1"/></symbol>
+  </defs>
+
+  <rect class="bg" width="1600" height="900"/>
+  <rect x="48" y="28" width="1504" height="6" rx="3" fill="#c9461f"/>
+  <rect x="1486" y="50" width="16" height="16" fill="#c9461f"/>
+  <rect x="1508" y="50" width="16" height="16" fill="#2b6a7b"/>
+  <rect x="1530" y="50" width="16" height="16" fill="#1d4b59"/>
+  <text x="48" y="84" class="title">Option 2: Bronze in Files, Silver &amp; Gold in Lakebase</text>
+  <text x="49" y="112" class="subtitle">Raw files in Unity Catalog Volumes · Silver and Gold as Postgres schemas · sources: SQL Server, APIs and flat files</text>
+  <rect x="48" y="146" width="230" height="40" rx="3" class="hdr"/>
+  <text x="163" y="172" text-anchor="middle" class="hdr-t">Data Sources</text>
+  <rect x="48" y="198" width="230" height="400" rx="6" class="panel"/>
+  <rect x="60" y="210" width="206" height="26" rx="3" class="sub-bar"/>
+  <text x="163" y="227" text-anchor="middle" class="sub-t">DATABASES</text>
+  <rect x="60" y="244" width="206" height="84" rx="6" class="card"/>
+  <circle cx="90" cy="286" r="18" class="circ"/>
+  <use href="#i-db" x="79" y="275" width="22" height="22" class="ico"/>
+  <text x="118" y="272" class="ct">SQL Server</text>
+  <text x="118" y="291" class="cs">HealthcareOLTP · hc.*</text>
+  <text x="118" y="308" class="cs">CDC on · modified_at</text>
+  <rect x="60" y="340" width="206" height="26" rx="3" class="sub-bar"/>
+  <text x="163" y="357" text-anchor="middle" class="sub-t">APIS</text>
+  <rect x="60" y="374" width="206" height="84" rx="6" class="card"/>
+  <circle cx="90" cy="416" r="18" class="circ"/>
+  <use href="#i-api" x="79" y="405" width="22" height="22" class="ico"/>
+  <text x="118" y="402" class="ct">FHIR &amp; REST APIs</text>
+  <text x="118" y="421" class="cs">EHR · payer · partners</text>
+  <text x="118" y="438" class="cs">JSON, paged pulls</text>
+  <rect x="60" y="470" width="206" height="26" rx="3" class="sub-bar"/>
+  <text x="163" y="487" text-anchor="middle" class="sub-t">FLAT FILES</text>
+  <rect x="60" y="504" width="206" height="84" rx="6" class="card"/>
+  <circle cx="90" cy="546" r="18" class="circ"/>
+  <use href="#i-file" x="79" y="535" width="22" height="22" class="ico"/>
+  <text x="118" y="532" class="ct">Flat files</text>
+  <text x="118" y="551" class="cs">CSV · JSON · Parquet</text>
+  <text x="118" y="568" class="cs">SFTP or cloud drop</text>
+  <rect x="298" y="146" width="230" height="40" rx="3" class="hdr"/>
+  <text x="413" y="172" text-anchor="middle" class="hdr-t">Ingestion</text>
+  <rect x="298" y="198" width="230" height="400" rx="6" class="panel"/>
+  <rect x="310" y="210" width="206" height="26" rx="3" class="sub-bar"/>
+  <text x="413" y="227" text-anchor="middle" class="sub-t">CHANGE INGESTION</text>
+  <rect x="310" y="244" width="206" height="98" rx="6" class="card"/>
+  <use href="#i-bolt" x="320" y="256" width="20" height="20" class="ico"/>
+  <text x="348" y="270" class="ct">SQL Server CDC</text>
+  <text x="348" y="287" class="cs">changes → JSON files</text>
+  <use href="#i-wave" x="320" y="301" width="20" height="20" class="ico"/>
+  <text x="348" y="315" class="ct">Debezium / Kafka</text>
+  <text x="348" y="332" class="cs">events → JSON files</text>
+  <rect x="310" y="354" width="206" height="26" rx="3" class="sub-bar"/>
+  <text x="413" y="371" text-anchor="middle" class="sub-t">BATCH INGESTION</text>
+  <rect x="310" y="388" width="206" height="200" rx="6" class="card"/>
+  <use href="#i-clock" x="320" y="400" width="20" height="20" class="ico"/>
+  <text x="348" y="414" class="ct">JDBC watermark</text>
+  <text x="348" y="431" class="cs">extract → Parquet files</text>
+  <use href="#i-api" x="320" y="462" width="20" height="20" class="ico"/>
+  <text x="348" y="476" class="ct">API pulls</text>
+  <text x="348" y="493" class="cs">responses → JSON files</text>
+  <use href="#i-folder" x="320" y="524" width="20" height="20" class="ico"/>
+  <text x="348" y="538" class="ct">File drop</text>
+  <text x="348" y="555" class="cs">copied as-is to landing</text>
+  <text x="348" y="572" class="cs">SFTP or cloud share</text>
+  <path d="M266 280 H308" class="arrow"/>
+  <path d="M288 280 V408 H308" class="arrow"/>
+  <path d="M266 416 H280 V470 H308" class="arrow"/>
+  <path d="M266 534 H308" class="arrow"/>
+  <rect x="548" y="146" width="270" height="40" rx="3" class="hdr"/>
+  <text x="683" y="172" text-anchor="middle" class="hdr-t">Bronze · Raw Files</text>
+  <rect x="548" y="198" width="270" height="400" rx="6" class="panel"/>
+  <rect x="560" y="210" width="246" height="26" rx="3" class="tint-bar"/>
+  <text x="683" y="227" text-anchor="middle" class="tint-t">UC VOLUMES · OBJECT STORAGE</text>
+  <rect x="560" y="244" width="246" height="166" rx="6" class="card"/>
+  <text x="572" y="268" class="mono" xml:space="preserve">/Volumes/hc/raw/</text>
+  <text x="572" y="286" class="mono" xml:space="preserve">├─ sqlserver/</text>
+  <text x="572" y="304" class="mono" xml:space="preserve">│  └─ patients/</text>
+  <text x="572" y="322" class="mono" xml:space="preserve">│     └─ dt=2026-12-03/</text>
+  <text x="572" y="340" class="mono" xml:space="preserve">│        └─ part-0001.parquet</text>
+  <text x="572" y="358" class="mono" xml:space="preserve">├─ cdc/encounters/*.json</text>
+  <text x="572" y="376" class="mono" xml:space="preserve">├─ api/fhir/*.json</text>
+  <text x="572" y="394" class="mono" xml:space="preserve">└─ files/claims_*.csv</text>
+  <rect x="560" y="422" width="246" height="164" rx="6" class="card"/>
+  <use href="#i-lock" x="570" y="434" width="20" height="20" class="ico"/>
+  <text x="598" y="448" class="ct">Immutable raw files</text>
+  <text x="598" y="465" class="cs">append-only, replayable</text>
+  <use href="#i-folder" x="570" y="486" width="20" height="20" class="ico"/>
+  <text x="598" y="500" class="ct">Cheapest storage</text>
+  <text x="598" y="517" class="cs">object storage, not DB rows</text>
+  <use href="#i-clock" x="570" y="538" width="20" height="20" class="ico"/>
+  <text x="598" y="552" class="ct">Auto Loader</text>
+  <text x="598" y="569" class="cs">picks up only new files</text>
+  <path d="M506 292 H528 V306 H558" class="arrow"/>
+  <path d="M506 486 H528 V306" class="line"/>
+  <rect x="838" y="146" width="440" height="40" rx="3" class="hdr-o"/>
+  <text x="1058" y="172" text-anchor="middle" class="hdr-t">Silver &amp; Gold · Lakebase Postgres</text>
+  <rect x="838" y="198" width="440" height="400" rx="6" class="panel-o"/>
+  <rect x="850" y="210" width="416" height="26" rx="3" class="otint-bar"/>
+  <text x="1058" y="227" text-anchor="middle" class="otint-t">LAKEBASE POSTGRES · ONE DATABASE, TWO SCHEMAS</text>
+  <path d="M920 282 v46 a30 9 0 0 0 60 0 v-46" fill="#7f8c99"/>
+  <path d="M920 297 a30 9 0 0 0 60 0 M920 312 a30 9 0 0 0 60 0" fill="none" stroke="#bcc5ce" stroke-width="2"/>
+  <ellipse cx="950" cy="282" rx="30" ry="9" fill="#bcc5ce"/>
+  <path d="M1136 282 v46 a30 9 0 0 0 60 0 v-46" fill="#336791"/>
+  <path d="M1136 297 a30 9 0 0 0 60 0 M1136 312 a30 9 0 0 0 60 0" fill="none" stroke="#8fb3d4" stroke-width="2"/>
+  <ellipse cx="1166" cy="282" rx="30" ry="9" fill="#8fb3d4"/>
+  <text x="950" y="362" text-anchor="middle" class="big">Silver · hc_silver</text>
+  <text x="950" y="380" text-anchor="middle" class="cs">cleansed · SCD2 history</text>
+  <text x="950" y="397" text-anchor="middle" class="cs">PK / FK constraints</text>
+  <text x="1166" y="362" text-anchor="middle" class="big">Gold · hc_gold</text>
+  <text x="1166" y="380" text-anchor="middle" class="cs">star schema · aggregates</text>
+  <text x="1166" y="397" text-anchor="middle" class="cs">materialized views</text>
+  <rect x="875" y="408" width="150" height="24" rx="12" fill="#fff4e5" stroke="#e5c994"/>
+  <text x="950" y="424" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#875f20">DQ QUARANTINE TABLE</text>
+  <path d="M984 306 H1130" class="arrow"/>
+  <text x="1057" y="298" text-anchor="middle" class="lbl">SQL in Postgres</text>
+  <path d="M806 306 H914" class="arrow"/>
+  <text x="872" y="298" text-anchor="middle" class="lbl">Spark</text>
+  <rect x="850" y="444" width="416" height="26" rx="3" class="sub-bar"/>
+  <text x="1058" y="461" text-anchor="middle" class="sub-t">PROCESSING</text>
+  <rect x="850" y="478" width="416" height="108" rx="8" class="dash"/>
+  <use href="#i-wave" x="862" y="490" width="20" height="20" class="ico"/>
+  <text x="890" y="504" class="ct">Spark serverless → Silver</text>
+  <text x="890" y="521" class="cs">Auto Loader · cleanse · DQ · COPY upsert</text>
+  <use href="#i-db" x="862" y="538" width="20" height="20" class="ico"/>
+  <text x="890" y="552" class="ct">SQL in Postgres → Gold</text>
+  <text x="890" y="569" class="cs">procedures, MERGE, materialized views</text>
+  <text x="1254" y="504" text-anchor="end" class="lbl">LAKEFLOW JOBS</text>
+  <path d="M1266 319 H1308" class="arrow"/>
+  <path d="M1266 513 H1308" class="arrow"/>
+  <rect x="1298" y="146" width="254" height="40" rx="3" class="hdr"/>
+  <text x="1425" y="172" text-anchor="middle" class="hdr-t">Data Consumption</text>
+  <rect x="1298" y="198" width="254" height="400" rx="6" class="panel"/>
+  <rect x="1310" y="210" width="230" height="26" rx="3" class="sub-bar"/>
+  <text x="1425" y="227" text-anchor="middle" class="sub-t">ANALYTICS &amp; BI</text>
+  <rect x="1310" y="244" width="230" height="150" rx="6" class="card"/>
+  <circle cx="1350" cy="286" r="22" class="circ"/>
+  <use href="#i-chart" x="1337" y="273" width="26" height="26" class="ico"/>
+  <text x="1350" y="326" text-anchor="middle" class="tile-t">Databricks</text>
+  <text x="1350" y="341" text-anchor="middle" class="tile-t">SQL</text>
+  <circle cx="1425" cy="286" r="22" class="circ"/>
+  <use href="#i-dash" x="1412" y="273" width="26" height="26" class="ico"/>
+  <text x="1425" y="326" text-anchor="middle" class="tile-t">Dashboards</text>
+  <text x="1425" y="341" text-anchor="middle" class="tile-t">(AI/BI)</text>
+  <circle cx="1500" cy="286" r="22" class="circ"/>
+  <use href="#i-pie" x="1487" y="273" width="26" height="26" class="ico"/>
+  <text x="1500" y="326" text-anchor="middle" class="tile-t">Power BI /</text>
+  <text x="1500" y="341" text-anchor="middle" class="tile-t">Tableau</text>
+  <text x="1425.0" y="376" text-anchor="middle" class="cs">via Lakebase database catalog</text>
+  <rect x="1310" y="406" width="230" height="26" rx="3" class="sub-bar"/>
+  <text x="1425" y="423" text-anchor="middle" class="sub-t">APPLICATIONS</text>
+  <rect x="1310" y="440" width="230" height="146" rx="6" class="card"/>
+  <use href="#i-users" x="1320" y="452" width="20" height="20" class="ico"/>
+  <text x="1348" y="466" class="ct">Care apps</text>
+  <text x="1348" y="483" class="cs">patient 360 in milliseconds</text>
+  <use href="#i-api" x="1320" y="499" width="20" height="20" class="ico"/>
+  <text x="1348" y="513" class="ct">Billing APIs</text>
+  <text x="1348" y="530" class="cs">claims and payer status</text>
+  <use href="#i-monitor" x="1320" y="546" width="20" height="20" class="ico"/>
+  <text x="1348" y="560" class="ct">Operations</text>
+  <text x="1348" y="577" class="cs">census · readmissions</text>
+  <!-- ===== PLATFORM GOVERNANCE ===== -->
+  <rect x="48" y="616" width="1504" height="34" rx="3" class="hdr"/>
+  <text x="800" y="639" text-anchor="middle" class="hdr-t">Platform Governance</text>
+
+  <rect x="48" y="662" width="364" height="168" rx="6" class="panel"/>
+  <text x="230" y="688" text-anchor="middle" class="gov-l">DEVOPS, CI/CD</text>
+  <circle cx="112" cy="734" r="24" class="circ"/><use href="#i-cube" x="98" y="720" width="28" height="28" class="ico"/>
+  <text x="112" y="782" text-anchor="middle" class="tile-t">Asset</text><text x="112" y="798" text-anchor="middle" class="tile-t">Bundles</text>
+  <circle cx="230" cy="734" r="24" class="circ"/><use href="#i-branch" x="216" y="720" width="28" height="28" class="ico"/>
+  <text x="230" y="782" text-anchor="middle" class="tile-t">GitHub</text><text x="230" y="798" text-anchor="middle" class="tile-t">main branch</text>
+  <circle cx="348" cy="734" r="24" class="circ"/><use href="#i-clock" x="334" y="720" width="28" height="28" class="ico"/>
+  <text x="348" y="782" text-anchor="middle" class="tile-t">Lakeflow</text><text x="348" y="798" text-anchor="middle" class="tile-t">Jobs</text>
+
+  <rect x="428" y="662" width="364" height="168" rx="6" class="panel"/>
+  <text x="610" y="688" text-anchor="middle" class="gov-l">OBSERVABILITY</text>
+  <circle cx="492" cy="734" r="24" class="circ"/><use href="#i-chart" x="478" y="720" width="28" height="28" class="ico"/>
+  <text x="492" y="782" text-anchor="middle" class="tile-t">System</text><text x="492" y="798" text-anchor="middle" class="tile-t">tables</text>
+  <circle cx="610" cy="734" r="24" class="circ"/><use href="#i-bell" x="596" y="720" width="28" height="28" class="ico"/>
+  <text x="610" y="782" text-anchor="middle" class="tile-t">Job alerts</text><text x="610" y="798" text-anchor="middle" class="tile-t">&amp; retries</text>
+  <circle cx="728" cy="734" r="24" class="circ"/><use href="#i-warn" x="714" y="720" width="28" height="28" class="ico"/>
+  <text x="728" y="782" text-anchor="middle" class="tile-t">DQ</text><text x="728" y="798" text-anchor="middle" class="tile-t">quarantine</text>
+
+  <rect x="808" y="662" width="364" height="168" rx="6" class="panel"/>
+  <text x="990" y="688" text-anchor="middle" class="gov-l">SECURITY</text>
+  <circle cx="872" cy="734" r="24" class="circ"/><use href="#i-key" x="858" y="720" width="28" height="28" class="ico"/>
+  <text x="872" y="782" text-anchor="middle" class="tile-t">OAuth DB</text><text x="872" y="798" text-anchor="middle" class="tile-t">credentials</text>
+  <circle cx="990" cy="734" r="24" class="circ"/><use href="#i-user" x="976" y="720" width="28" height="28" class="ico"/>
+  <text x="990" y="782" text-anchor="middle" class="tile-t">Service</text><text x="990" y="798" text-anchor="middle" class="tile-t">principals</text>
+  <circle cx="1108" cy="734" r="24" class="circ"/><use href="#i-lock" x="1094" y="720" width="28" height="28" class="ico"/>
+  <text x="1108" y="782" text-anchor="middle" class="tile-t">Secret</text><text x="1108" y="798" text-anchor="middle" class="tile-t">scopes</text>
+
+  <rect x="1188" y="662" width="364" height="168" rx="6" class="panel"/>
+  <text x="1370" y="688" text-anchor="middle" class="gov-l">CATALOG &amp; GOVERNANCE</text>
+  <circle cx="1252" cy="734" r="24" class="circ"/><use href="#i-layers" x="1238" y="720" width="28" height="28" class="ico"/>
+  <text x="1252" y="782" text-anchor="middle" class="tile-t">Unity Catalog</text><text x="1252" y="798" text-anchor="middle" class="tile-t">Volumes + DB catalog</text>
+  <circle cx="1370" cy="734" r="24" class="circ"/><use href="#i-lineage" x="1356" y="720" width="28" height="28" class="ico"/>
+  <text x="1370" y="782" text-anchor="middle" class="tile-t">Lineage</text><text x="1370" y="798" text-anchor="middle" class="tile-t">&amp; audit</text>
+  <circle cx="1488" cy="734" r="24" class="circ"/><use href="#i-lock" x="1474" y="720" width="28" height="28" class="ico"/>
+  <text x="1488" y="782" text-anchor="middle" class="tile-t">Postgres roles</text><text x="1488" y="798" text-anchor="middle" class="tile-t">&amp; row security</text>
+
+  <text x="48" y="870" class="foot">© TINITIATE.COM</text>
+  <text x="1552" y="870" text-anchor="end" class="foot">HEALTHCARE DATA PLATFORM · OPTION 2 · FILES BRONZE</text>
+</svg>

@@ -2,7 +2,7 @@
 
 © TINITIATE.COM
 
-This project builds a healthcare data platform on Databricks. It moves data from a **SQL Server** source into **Bronze → Silver** Delta tables in Unity Catalog, and builds the **Gold** layer directly in **Databricks Lakebase** (managed Postgres), where apps and analysts read it. Gold is stored only in Lakebase, so there is no duplicate Delta copy. It has a **batch** path and a **streaming** path, and both share the same Silver and Gold code.
+This project builds a healthcare data platform on Databricks for **SQL Server, API and flat-file** source patterns. The reference pipelines implement SQL Server plus a demo-source fallback, move data into **Bronze → Silver** Delta tables in Unity Catalog, and build the **Gold** layer directly in **Databricks Lakebase** (managed Postgres), where apps and analysts read it. Gold is stored only in Lakebase, so there is no duplicate Delta copy. It has a **batch** path and a **streaming** path, and both share the same Silver and Gold code.
 
 ## CONTENTS
 
@@ -22,12 +22,21 @@ This project builds a healthcare data platform on Databricks. It moves data from
 
 ## Architecture
 
+![Healthcare data platform architecture](../images/healthcare_lakebase_architecture.svg)
+
 ```mermaid
 flowchart LR
-    subgraph SRC["SQL Server: HealthcareOLTP"]
-        OLTP[("hc.* tables")]
-        CDC[("cdc.* change tables")]
-        OLTP -- "CDC capture job" --> CDC
+    subgraph SRC["Healthcare data sources"]
+        SQL[("SQL Server<br/>HealthcareOLTP · hc.*")]
+        CDC[("SQL Server CDC<br/>cdc.* change tables")]
+        API["Healthcare / partner APIs<br/>FHIR · REST · JSON"]
+        FILES["Flat files<br/>CSV · JSON · Parquet"]
+        SQL -- "CDC capture" --> CDC
+    end
+
+    subgraph ING["Batch and change ingestion"]
+        BATCH["JDBC watermark<br/>API pulls · file landing"]
+        STREAM["CDC poll<br/>Debezium / Kafka"]
     end
 
     subgraph DBX["Databricks: Unity Catalog catalog healthcare (Delta)"]
@@ -43,8 +52,12 @@ flowchart LR
         PG[("hc_gold.*<br/>star schema, aggregates, views")]
     end
 
-    OLTP -- "BATCH 01_bronze_batch_jdbc<br/>JDBC watermark on modified_at" --> B
-    CDC -- "STREAM 01_bronze_stream_cdc<br/>CDC poll (or Debezium/Kafka)" --> B
+    SQL -- "JDBC watermark" --> BATCH
+    API --> BATCH
+    FILES --> BATCH
+    CDC --> STREAM
+    BATCH -- "01_bronze_batch_jdbc" --> B
+    STREAM -- "01_bronze_stream_cdc" --> B
     S -- "03_gold<br/>Silver CDF → keyed recompute → upsert" --> PG
     PG --> APPS[Care / billing apps, APIs]
     PG --> BI["Databricks SQL (UC database catalog), dashboards"]
